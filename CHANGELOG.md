@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.11.1 — 2026-12-25
+- Single hotkey Ctrl+Shift+O (Start Menu + Desktop); removed Ctrl+Alt+T
+  and duplicate shortcuts that broke hotkey registration.
+
 ## 2.11.0 — 2026-12-25
 - Allowlist editor in the UI: view/edit/save allowed programs, applies
   immediately without restart, audit-logged, warns on `*`.

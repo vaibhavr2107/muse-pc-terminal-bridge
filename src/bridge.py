@@ -94,23 +94,43 @@ def _shortcut_bat_text() -> str:
     return f'@echo off\r\nstart "" "{runner}" "{bridge}"\r\n'
 
 
+def _desktop_dir() -> Path:
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders") as k:
+                return Path(winreg.QueryValueEx(k, "Desktop")[0])
+        except OSError:
+            pass
+    return Path.home() / "Desktop"
+
 def set_hotkey_shortcut(enabled: bool) -> None:
     """Create/remove Start Menu shortcuts with hotkeys.
 
-    Ctrl+Alt+T for you. A second, hotkey-free shortcut is Muse's:
-    device control cannot press global hotkeys (Ctrl+Alt+letter is
-    AltGr-guarded, and registered global combos are refused), so Muse
-    opens that .lnk from the Start Menu Programs folder instead.
-    Windows only honours shortcut hotkeys on Desktop/Start Menu.
+    One hotkey: Ctrl+Shift+O, on Start Menu + Desktop shortcuts
+    (Windows only honours shortcut hotkeys in those places, and a
+    duplicate shortcut with the same hotkey breaks registration).
+    Device control cannot press global hotkeys, so Muse opens the
+    .lnk from the Programs folder instead.
     """
     if os.name != "nt":
         return
     appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
     programs = appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+    desktop = _desktop_dir()
     shortcuts = [
-        (programs / "Muse PC Terminal Bridge.lnk", "CTRL+ALT+T"),
-        (programs / "Muse PC Terminal Bridge (Muse).lnk", "CTRL+SHIFT+O"),
+        (programs / "Muse PC Terminal Bridge.lnk", "CTRL+SHIFT+O"),
+        (desktop / "Muse PC Terminal Bridge.lnk", "CTRL+SHIFT+O"),
     ]
+    # Remove legacy duplicate-hotkey shortcuts that break registration.
+    for legacy in (programs / "Muse PC Terminal Bridge (Muse).lnk",
+                   programs / "Muse Terminal Bridge.lnk",
+                   programs / "Muse Terminal Bridge (Muse).lnk"):
+        try:
+            legacy.unlink()
+        except FileNotFoundError:
+            pass
     if not enabled:
         for lnk, _hotkey in shortcuts:
             try:
@@ -146,7 +166,7 @@ def set_hotkey_shortcut(enabled: bool) -> None:
 
 
 def set_start_with_windows(enabled: bool) -> None:
-    """Create/remove Start Menu + Startup launchers and Ctrl+Alt+T shortcut."""
+    """Create/remove Start Menu + Startup launchers and Ctrl+Shift+O shortcut."""
     if os.name != "nt":
         return
     appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
@@ -302,7 +322,7 @@ class BridgeApp:
         self.startup_var = tk.BooleanVar(
             value=bool(self.config.get("start_with_windows")))
         self.startup_check = tk.Checkbutton(
-            auth, text="Start with Windows + Ctrl+Alt+T shortcut",
+            auth, text="Start with Windows + Ctrl+Shift+O shortcut",
             variable=self.startup_var, command=self.toggle_startup, bg=CARD, fg=INK, activebackground=CARD, selectcolor="white", font=(FONT, 9), relief="flat", bd=0, highlightthickness=0)
         self.startup_check.grid(row=2, column=4, columnspan=3, sticky="w",
                                 padx=8, pady=(0, 10))

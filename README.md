@@ -87,7 +87,7 @@ Requires Python 3.10+ on Windows. Then:
    `D:\Muse\projects\muse-pc-terminal-bridge`.
 2. Double-click **`scripts\setup-pin.bat`** and choose your PIN (min 6
    characters). Only a salted hash is stored.
-3. Launch from the Start Menu shortcut or **Ctrl+Alt+T**. The window opens
+3. Launch from the Start Menu/Desktop shortcut or **Ctrl+Shift+O**. The window opens
    PAUSED with a red banner.
 4. When you want Muse to work: type your PIN, set minutes, click
    **Authorize Allowlist** (or Terminal) — or instruct Muse in chat to

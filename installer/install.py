@@ -4,7 +4,7 @@
 Copies the project to D:\\Muse\\projects\\muse-pc-terminal-bridge
 (or --target), preserving existing data/ cmd/ logs/ workspace/ on
 upgrade, creates runtime folders and Start Menu shortcuts
-(Ctrl+Alt+T for you, Ctrl+Shift+O for Muse).
+(hotkey Ctrl+Shift+O).
 Usage: py -3 installer\\install.py [--target PATH] [--startup]
 """
 from __future__ import annotations
@@ -41,6 +41,17 @@ def install(target: Path, startup: bool = False) -> Path:
     return target
 
 
+def _desktop_dir() -> Path:
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders") as k:
+                return Path(winreg.QueryValueEx(k, "Desktop")[0])
+        except OSError:
+            pass
+    return Path.home() / "Desktop"
+
 def make_shortcuts(target: Path, startup: bool) -> None:
     appdata = Path(os.environ.get("APPDATA")
                    or Path.home() / "AppData" / "Roaming")
@@ -51,8 +62,14 @@ def make_shortcuts(target: Path, startup: bool) -> None:
     runner = str(pyw if pyw.exists() else exe)
     bridge = target / "src/bridge.py"
     parts = []
-    for lnk, hotkey in [(programs / "Muse PC Terminal Bridge.lnk", "CTRL+ALT+T"),
-                        (programs / "Muse PC Terminal Bridge (Muse).lnk",
+    for legacy in (programs / "Muse PC Terminal Bridge (Muse).lnk",
+                   programs / "Muse Terminal Bridge.lnk",
+                   programs / "Muse Terminal Bridge (Muse).lnk"):
+        legacy.unlink(missing_ok=True)
+    desktop = _desktop_dir()
+    for lnk, hotkey in [(programs / "Muse PC Terminal Bridge.lnk",
+                         "CTRL+SHIFT+O"),
+                        (desktop / "Muse PC Terminal Bridge.lnk",
                          "CTRL+SHIFT+O")]:
         parts.append(
             "$s=(New-Object -ComObject WScript.Shell).CreateShortcut("
@@ -82,7 +99,7 @@ def main() -> int:
     target = install(args.target, startup=args.startup)
     print(f"Installed Muse PC Terminal Bridge to {target}")
     print("Next: run scripts\\setup-pin.bat once (choose your PIN),")
-    print("then scripts\\run-bridge.bat or press Ctrl+Alt+T.")
+    print("then scripts\\run-bridge.bat or press Ctrl+Shift+O.")
     return 0
 
 
