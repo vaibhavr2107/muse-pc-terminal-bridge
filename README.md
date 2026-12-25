@@ -159,4 +159,3 @@ MIT — see `LICENSE`. Bundled fonts are Google Fonts under the SIL Open
 Font License 1.1.
 
 
-![Muse PC Terminal Bridge](docs/screenshot.jpg)
