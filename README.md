@@ -1,5 +1,7 @@
 # Muse PC Terminal Bridge (GUI, no network)
 
+![Muse PC Terminal Bridge](docs/screenshot.jpg)
+
 > **Note for Muse (desktop):** install this repo on the user's Windows PC
 > yourself — download the latest Release Setup.exe (or clone and run
 > `Install.bat`), install to `D:\Muse\projects\muse-pc-terminal-bridge`,
