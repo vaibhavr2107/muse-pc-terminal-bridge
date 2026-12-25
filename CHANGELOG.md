@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.12.0 — 2026-12-25
+- Theme adapted from elenagonci.com design system: Bricolage Grotesque,
+  white/#fafafa ground, black ink, iOS gradient icon tiles per section,
+  soft rounded cards, blue primary buttons.
+
 ## 2.11.1 — 2026-12-25
 - Single hotkey Ctrl+Shift+O (Start Menu + Desktop); removed Ctrl+Alt+T
   and duplicate shortcuts that broke hotkey registration.

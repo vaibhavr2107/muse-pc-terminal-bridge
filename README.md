@@ -26,10 +26,11 @@ There is no network code, no server, no port, and nothing to expose.
 
 Python 3 standard library only (Tkinter GUI). Read `src/bridge.py` and
 `src/bridge_core.py` before running — they are intentionally small and readable.
-Fonts are a bundled Google Fonts set bundled in `assets/fonts/` (Sora headings,
-Space Grotesk section titles, Instrument Sans body, Outfit banner, Urbanist
-subtitle, Anonymous Pro command/output), loaded privately by the app on
-Windows — no system font install needed.
+Fonts are bundled in `assets/fonts/` (Bricolage Grotesque for UI,
+Anonymous Pro for command/output; both SIL OFL), loaded privately by the
+app on Windows — no system font install needed. Theme adapted from the
+elenagonci.com design system: white ground, black ink, iOS gradient
+icon tiles, soft rounded cards.
 
 ## How authorization works
 

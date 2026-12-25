@@ -27,32 +27,36 @@ from tkinter import messagebox, scrolledtext, ttk
 
 import bridge_core as core
 
-# Muse desktop palette: warm paper, soft card, terracotta accent,
-# pill buttons and hairline borders.
-BG = "#F7F1E6"
+# Design system adapted from elenagonci.com: white/#fafafa ground, black
+# ink, black/55 muted, iOS-style gradient icon tiles, rounded-2xl soft
+# cards (black 3% fill, black 6% border), Bricolage Grotesque type.
+BG = "#FAFAFA"
 CARD = "#FFFFFF"
-INPUT_BG = "#FBF7EF"
-BORDER = "#E8E1D5"
-INK = "#26221E"
-MUTED = "#7C7368"
-ACCENT = "#C15F3C"
-ACCENT_DARK = "#A84E2F"
-BTN_BG = "#F0E9DE"
-BTN_HOVER = "#E7DCC9"
-GREEN = "#2E7D4F"
-GREEN_BG = "#E7F0E4"
-RED = "#A63A2B"
-RED_BG = "#F6E2DC"
-AMBER = "#96650F"
-AMBER_BG = "#F3E8CF"
-# Bundled Google Fonts set, bundled in assets/fonts/ and loaded privately on
-# Windows (no system install). Tk falls back gracefully if files are missing.
-FONT = "Instrument Sans"      # body, buttons, labels
-HEADING = "Sora"              # app title
-CARD_TITLE = "Space Grotesk"  # section titles
-BANNER_FONT = "Outfit"        # status banner
-SUB_FONT = "Urbanist"         # subtitle / small notes
-MONO = "Anonymous Pro"        # command + output
+INPUT_BG = "#F5F5F5"
+BORDER = "#ECECEC"
+INK = "#111111"
+MUTED = "#737373"
+ACCENT = "#2E7CF6"
+ACCENT_DARK = "#1E6AE0"
+BTN_BG = "#F0F0F0"
+BTN_HOVER = "#E5E5E5"
+GREEN = "#15803D"
+GREEN_BG = "#E7F6EC"
+RED = "#D92D20"
+RED_BG = "#FDECEA"
+AMBER = "#B54708"
+AMBER_BG = "#FEF3E2"
+# iOS gradient icon tiles (top, bottom)
+TILE_BLUE = ("#5FB0FF", "#2E7CF6")
+TILE_PURPLE = ("#C489FB", "#8231E8")
+TILE_PINK = ("#FF7A93", "#F92D50")
+TILE_GREEN = ("#4FDE73", "#1FB84A")
+FONT = "Bricolage Grotesque"
+HEADING = "Bricolage Grotesque"
+CARD_TITLE = "Bricolage Grotesque"
+BANNER_FONT = "Bricolage Grotesque"
+SUB_FONT = "Bricolage Grotesque"
+MONO = "Anonymous Pro"
 
 
 def load_bundled_fonts() -> None:
@@ -237,6 +241,13 @@ class RoundedButton(tk.Canvas):
             super().config(**kw)
 
 
+_CARD_ICONS = {
+    "Authorization": ("⚿", TILE_PURPLE),
+    "Command": ("▶", TILE_GREEN),
+    "Output": ("≡", TILE_PINK),
+}
+
+
 class BridgeApp:
     def __init__(self, root: tk.Tk, config_path: Path):
         self.root = root
@@ -256,10 +267,12 @@ class BridgeApp:
         main.pack(fill="both", expand=True)
         main.columnconfigure(0, weight=1)
 
-        # Header, Muse-app style: quiet title, muted subtitle.
-        tk.Label(main, text="Muse PC Terminal Bridge", bg=BG, fg=INK,
-                 font=(HEADING, 18, "bold"), anchor="w").grid(
-                     row=0, column=0, sticky="ew")
+        # Header: iOS-style gradient icon tile + extrabold title.
+        header = tk.Frame(main, bg=BG)
+        header.grid(row=0, column=0, sticky="ew")
+        self._icon_tile(header, ">_", TILE_BLUE).pack(side="left", padx=(0, 10))
+        tk.Label(header, text="Muse PC Terminal Bridge", bg=BG, fg=INK,
+                 font=(HEADING, 20, "bold"), anchor="w").pack(side="left")
         tk.Label(main, text="local only  ·  no network  ·  "
                             "you authorize, Muse runs commands here",
                  bg=BG, fg=MUTED, font=(SUB_FONT, 10), anchor="w").grid(
@@ -437,15 +450,39 @@ class BridgeApp:
         style.configure("TEntry", fieldbackground=INPUT_BG, bordercolor=BORDER,
                         padding=5)
 
+    def _icon_tile(self, parent, glyph, tile, size=40):
+        c = tk.Canvas(parent, width=size, height=size, bg=BG if size > 30 else CARD,
+                      highlightthickness=0, bd=0)
+        top, bottom = tile
+        r = size // 4
+        # vertical gradient approximation: stacked bands, rounded corners
+        steps = 24
+        def mix(a, b, t):
+            return "#%02x%02x%02x" % tuple(
+                round(int(a[i:i+2], 16) + (int(b[i:i+2], 16) - int(a[i:i+2], 16)) * t)
+                for i in (1, 3, 5))
+        for i in range(steps):
+            y0 = i * size / steps
+            inset = r - (r * r - max(0, r - y0) ** 2) ** 0.5 if y0 < r else (
+                r - (r * r - max(0, y0 - (size - r)) ** 2) ** 0.5 if y0 > size - r else 0)
+            c.create_rectangle(inset, y0, size - inset, y0 + size / steps + 1,
+                               fill=mix(top, bottom, i / steps), outline="")
+        c.create_text(size / 2, size / 2, text=glyph, fill="white",
+                      font=(FONT, max(9, size // 3), "bold"))
+        return c
+
     def _card(self, parent, title: str, row: int, expand: bool = False):
         outer = tk.Frame(parent, bg=CARD, highlightbackground=BORDER,
                          highlightthickness=1, padx=10, pady=8)
         outer.grid(row=row, column=0, sticky="nsew" if expand else "ew",
                    pady=(0, 12))
         outer.columnconfigure(0, weight=1)
-        tk.Label(outer, text=title, bg=CARD, fg=MUTED,
-                 font=(CARD_TITLE, 9, "bold"), anchor="w").grid(
-                     row=0, column=0, sticky="ew", padx=4, pady=(2, 4))
+        head = tk.Frame(outer, bg=CARD)
+        head.grid(row=0, column=0, sticky="ew", padx=4, pady=(2, 4))
+        glyph, tile = _CARD_ICONS.get(title.split(" —")[0], ("•", TILE_BLUE))
+        self._icon_tile(head, glyph, tile, size=22).pack(side="left", padx=(0, 7))
+        tk.Label(head, text=title, bg=CARD, fg=INK,
+                 font=(CARD_TITLE, 10, "bold"), anchor="w").pack(side="left")
         frame = tk.Frame(outer, bg=CARD)
         frame.grid(row=1, column=0, sticky="nsew")
         if expand:
