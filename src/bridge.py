@@ -671,6 +671,21 @@ def main(argv: list[str] | None = None) -> int:
     config_path = args.config or core.default_config_path()
     if args.command == "set-pin":
         return cmd_set_pin(config_path)
+    # Single instance: a second launch (e.g. Ctrl+Shift+O again) focuses
+    # the running window instead of opening another session.
+    lock_path = config_path.parent / "instance.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_file = open(lock_path, "a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        (config_path.parent / "focus.signal").write_text("focus", encoding="utf-8")
+        return 0
     load_bundled_fonts()
     root = tk.Tk()
     BridgeApp(root, config_path)

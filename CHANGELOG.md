@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.0 — 2026-12-25
+- Single instance: pressing Ctrl+Shift+O again focuses the running
+  window instead of opening multiple sessions.
+
 ## 2.12.5 — 2026-12-25
 - Final refined build: screenshot in README, all assets (fonts, icon
   tiles, smooth buttons), single Ctrl+Shift+O hotkey, allowlist editor.
