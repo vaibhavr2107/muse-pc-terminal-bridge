@@ -51,12 +51,12 @@ TILE_BLUE = ("#5FB0FF", "#2E7CF6")
 TILE_PURPLE = ("#C489FB", "#8231E8")
 TILE_PINK = ("#FF7A93", "#F92D50")
 TILE_GREEN = ("#4FDE73", "#1FB84A")
-FONT = "Bricolage Grotesque"
-HEADING = "Bricolage Grotesque"
-CARD_TITLE = "Bricolage Grotesque"
-BANNER_FONT = "Bricolage Grotesque"
-SUB_FONT = "Bricolage Grotesque"
-MONO = "Bricolage Grotesque"  # one font only, per owner
+FONT = "Instrument Sans"
+HEADING = "Sora"
+CARD_TITLE = "Space Grotesk"
+BANNER_FONT = "Instrument Sans"
+SUB_FONT = "Instrument Sans"
+MONO = "Anonymous Pro"
 
 
 def load_bundled_fonts() -> None:

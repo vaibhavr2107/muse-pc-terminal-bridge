@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.12.3 — 2026-12-25
+- Back to owner's Google Fonts set (Sora, Space Grotesk, Instrument Sans,
+  Outfit, Urbanist, Anonymous Pro); white bg and PNG icon tiles kept.
+
 ## 2.12.2 — 2026-12-25
 - Icons rebuilt as anti-aliased PNG gradient tiles (Lucide-style line
   icons), larger; removed leftover cream/terracotta button colors.
