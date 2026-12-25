@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Installer for Muse PC Terminal Bridge (Windows, no admin needed).
+
+Copies the project to D:\\Muse\\projects\\muse-pc-terminal-bridge
+(or --target), preserving existing data/ cmd/ logs/ workspace/ on
+upgrade, creates runtime folders and Start Menu shortcuts
+(Ctrl+Alt+T for you, Ctrl+Shift+O for Muse).
+Usage: py -3 installer\\install.py [--target PATH] [--startup]
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SOURCE = Path(__file__).resolve().parent.parent
+DEFAULT_TARGET = Path("D:/Muse/projects/muse-pc-terminal-bridge")
+SHIP = ["src", "assets", "scripts", "tests", "docs", "installer"]
+DOCS = ["README.md", "ARCHITECTURE.md", "CHANGELOG.md"]
+RUNTIME = ["data", "cmd/queue", "cmd/results", "logs", "workspace"]
+
+
+def install(target: Path, startup: bool = False) -> Path:
+    target.mkdir(parents=True, exist_ok=True)
+    for name in SHIP:
+        src = SOURCE / name
+        if src.exists() and src.resolve() != (target / name).resolve():
+            shutil.copytree(src, target / name, dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("__pycache__"))
+    for name in DOCS:
+        src = SOURCE / name
+        if src.exists() and src.resolve() != (target / name).resolve():
+            shutil.copy2(src, target / name)
+    for sub in RUNTIME:  # created if missing, never overwritten
+        (target / sub).mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        make_shortcuts(target, startup)
+    return target
+
+
+def make_shortcuts(target: Path, startup: bool) -> None:
+    appdata = Path(os.environ.get("APPDATA")
+                   or Path.home() / "AppData" / "Roaming")
+    programs = appdata / "Microsoft/Windows/Start Menu/Programs"
+    programs.mkdir(parents=True, exist_ok=True)
+    exe = Path(sys.executable)
+    pyw = exe.with_name("pythonw.exe")
+    runner = str(pyw if pyw.exists() else exe)
+    bridge = target / "src/bridge.py"
+    parts = []
+    for lnk, hotkey in [(programs / "Muse PC Terminal Bridge.lnk", "CTRL+ALT+T"),
+                        (programs / "Muse PC Terminal Bridge (Muse).lnk",
+                         "CTRL+SHIFT+O")]:
+        parts.append(
+            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut("
+            f"'{lnk}');$s.TargetPath='{runner}';"
+            f"$s.Arguments='\"{bridge}\"';$s.WorkingDirectory='{target}';"
+            f"$s.Hotkey='{hotkey}';$s.Save();")
+    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive",
+                    "-Command", "".join(parts)], check=True, timeout=30)
+    bat = f'@echo off\r\nstart "" "{runner}" "{bridge}"\r\n'
+    (programs / "Muse PC Terminal Bridge.bat").write_text(bat, encoding="utf-8")
+    if startup:
+        folder = programs / "Startup"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "Muse PC Terminal Bridge.bat").write_text(
+            bat, encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", type=Path, default=DEFAULT_TARGET)
+    parser.add_argument("--startup", action="store_true",
+                        help="also start with Windows (after login)")
+    args = parser.parse_args()
+    if sys.version_info < (3, 10):
+        print("Python 3.10+ required, found", sys.version)
+        return 1
+    target = install(args.target, startup=args.startup)
+    print(f"Installed Muse PC Terminal Bridge to {target}")
+    print("Next: run scripts\\setup-pin.bat once (choose your PIN),")
+    print("then scripts\\run-bridge.bat or press Ctrl+Alt+T.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

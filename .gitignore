@@ -1,0 +1,6 @@
+data/
+cmd/
+logs/
+workspace/
+__pycache__/
+dist/

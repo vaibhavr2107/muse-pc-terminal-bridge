@@ -1,0 +1,42 @@
+name: Release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Core tests
+        run: python -m unittest discover -s tests -v
+      - name: Check tag matches VERSION
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $ver = (Select-String -Path src/bridge_core.py -Pattern 'VERSION = "(.+)"').Matches.Groups[1].Value
+          if ($tag -ne $ver) { throw "Tag v$tag != VERSION $ver" }
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build Setup.exe
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\muse-pc-terminal-bridge.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+      - name: Build zip
+        shell: pwsh
+        run: |
+          $name = "muse-pc-terminal-bridge-${{ github.ref_name }}"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path README.md,ARCHITECTURE.md,CHANGELOG.md,LICENSE,CONTRIBUTING.md,SECURITY.md,Install.bat,src,assets,scripts,tests,docs,installer -DestinationPath "dist/$name.zip" -Force
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.exe
+            dist/*.zip
+          generate_release_notes: true

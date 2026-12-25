@@ -1,0 +1,42 @@
+# Changelog
+
+## 2.9.0 — 2026-12-25
+- Renamed to **Muse PC Terminal Bridge**; public open-source release
+  (MIT), CI + tag-driven GitHub Release builds (zip + Setup.exe).
+
+## 2.8.0 — 2026-12-25
+- Installer: `Install.bat` + `installer/install.py` (no admin, preserves
+  data/cmd/logs/workspace on upgrade, creates shortcuts + startup) and
+  proper `dist/MuseTerminalBridge-Setup-2.8.0.exe` (Inno Setup 6,
+  wizard + uninstaller, silent install/reinstall/uninstall verified,
+  config preserved). Build: `ISCC.exe installer\muse-pc-terminal-bridge.iss`.
+- Proper project structure: `src/ tests/ assets/fonts/ scripts/ docs/`,
+  README + ARCHITECTURE + CHANGELOG.
+- Installed layout `D:\Muse\projects\muse-pc-terminal-bridge\` with
+  runtime `data/ cmd/queue/ cmd/results/ logs/ workspace/`; default
+  working folder is project `workspace/`. Legacy flat/AppData layout
+  still supported as fallback.
+
+## 2.7.0 — 2026-12-25
+- Clipboard-free command queue: Muse writes queue JSON, GUI claims only
+  while authorized, writes result JSON. Paste+Run kept as fallback.
+
+## 2.6.0 — 2026-12-25
+- Start Menu shortcuts: Ctrl+Alt+T (you), Ctrl+Shift+O (Muse .lnk).
+
+## 2.5.0 — 2026-12-25
+- Both authorization routes (PIN + chat), 180-minute default window,
+  configurable max, 30-minute default command timeout, bundled fonts.
+
+## 2.3.0 — 2026-12-25
+- Muse-like UI, keep-authorization-after-restart, Start with Windows.
+
+## 2.2.0 — 2026-12-25
+- Default working folder `D:\MuseTerminal`.
+
+## 2.1.0 — 2026-12-25
+- Wildcard allowlist entries (`curl*`, `*.exe`, `*`).
+
+## 2.0.0 — 2026-12-25
+- GUI Terminal Bridge, no network (supersedes v1 Tailscale agent, do not
+  install v1).

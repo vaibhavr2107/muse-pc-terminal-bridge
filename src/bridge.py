@@ -1,0 +1,541 @@
+#!/usr/bin/env python3
+"""Muse PC Terminal Bridge — GUI app for your Windows PC.
+
+You install and authorize this app yourself. It has NO network code.
+Muse uses it only by controlling this window: paste/type a command, click
+Run, read the Output box. Authorization requires your PIN, typed by
+him, so Muse cannot authorize itself. The app starts PAUSED every launch,
+unless you ticked "keep authorization after restart" while authorizing
+and that window has not expired yet.
+
+Usage:
+  py -3 bridge.py set-pin    one-time: set the authorization PIN
+  pyw -3 bridge.py           run the GUI (no console window)
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import os
+import queue
+import sys
+import threading
+import tkinter as tk
+from pathlib import Path
+from tkinter import messagebox, scrolledtext, ttk
+
+import bridge_core as core
+
+# Muse-like palette: warm paper background, ink text, terracotta accent.
+BG = "#F7F3EE"
+CARD = "#FFFFFF"
+BORDER = "#E6DDD2"
+INK = "#211A14"
+MUTED = "#7A6F63"
+ACCENT = "#C05F2E"
+ACCENT_DARK = "#9A4A21"
+GREEN = "#2E7D4F"
+RED = "#B03A2E"
+AMBER = "#A86A12"
+# Bundled Google Fonts set, bundled in assets/fonts/ and loaded privately on
+# Windows (no system install). Tk falls back gracefully if files are missing.
+FONT = "Instrument Sans"      # body, buttons, labels
+HEADING = "Sora"              # app title
+CARD_TITLE = "Space Grotesk"  # section titles
+BANNER_FONT = "Outfit"        # status banner
+SUB_FONT = "Urbanist"         # subtitle / small notes
+MONO = "Anonymous Pro"        # command + output
+
+
+def load_bundled_fonts() -> None:
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        fonts_dir = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+        for font_file in sorted(fonts_dir.glob("*.ttf")):
+            # FR_PRIVATE = 0x10: usable by this process only.
+            ctypes.windll.gdi32.AddFontResourceExW(str(font_file), 0x10, 0)
+    except Exception:
+        pass
+
+
+def cmd_set_pin(config_path: Path) -> int:
+    config = core.load_or_create_config(config_path)
+    print("Set the PIN you will type in the GUI to authorize Muse.")
+    print("Muse must not know this PIN. Minimum 6 characters.")
+    pin = getpass.getpass("New PIN: ")
+    if len(pin) < 6:
+        print("PIN too short.")
+        return 1
+    if pin != getpass.getpass("Repeat PIN: "):
+        print("PINs do not match.")
+        return 1
+    config["pin"] = core.hash_pin(pin)
+    core.save_config(config_path, config)
+    print(f"PIN saved (hashed) in {config_path}")
+    print("Now run the GUI:  pyw -3 bridge.py   (or double-click run-bridge.bat)")
+    return 0
+
+
+def _shortcut_bat_text() -> str:
+    exe = Path(sys.executable)
+    pyw = exe.with_name("pythonw.exe")
+    runner = str(pyw if pyw.exists() else exe)
+    bridge = Path(__file__).resolve()
+    return f'@echo off\r\nstart "" "{runner}" "{bridge}"\r\n'
+
+
+def set_hotkey_shortcut(enabled: bool) -> None:
+    """Create/remove Start Menu shortcuts with hotkeys.
+
+    Ctrl+Alt+T for you. A second, hotkey-free shortcut is Muse's:
+    device control cannot press global hotkeys (Ctrl+Alt+letter is
+    AltGr-guarded, and registered global combos are refused), so Muse
+    opens that .lnk from the Start Menu Programs folder instead.
+    Windows only honours shortcut hotkeys on Desktop/Start Menu.
+    """
+    if os.name != "nt":
+        return
+    appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    programs = appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+    shortcuts = [
+        (programs / "Muse PC Terminal Bridge.lnk", "CTRL+ALT+T"),
+        (programs / "Muse PC Terminal Bridge (Muse).lnk", "CTRL+SHIFT+O"),
+    ]
+    if not enabled:
+        for lnk, _hotkey in shortcuts:
+            try:
+                lnk.unlink()
+            except FileNotFoundError:
+                pass
+        return
+    import base64
+    import subprocess
+    exe = Path(sys.executable)
+    pyw = exe.with_name("pythonw.exe")
+    runner = str(pyw if pyw.exists() else exe)
+    bridge = Path(__file__).resolve()
+    parts = []
+    for lnk, hotkey in shortcuts:
+        parts.append(
+            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut("
+            f"'{lnk}');"
+            f"$s.TargetPath='{runner}';"
+            f"$s.Arguments='\"{bridge}\"';"
+            f"$s.WorkingDirectory='{bridge.parent}';"
+            f"$s.Hotkey='{hotkey}';"
+            f"$s.Description='Muse PC Terminal Bridge ({hotkey})';"
+            "$s.Save();"
+        )
+    script = "".join(parts)
+    encoded = base64.b64encode(script.encode("utf-16le")).decode()
+    subprocess.run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive",
+         "-EncodedCommand", encoded],
+        check=True, timeout=30, capture_output=True, text=True,
+    )
+
+
+def set_start_with_windows(enabled: bool) -> None:
+    """Create/remove Start Menu + Startup launchers and Ctrl+Alt+T shortcut."""
+    if os.name != "nt":
+        return
+    appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    targets = [
+        appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+        / "Muse PC Terminal Bridge.bat",
+        appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+        / "Startup" / "Muse PC Terminal Bridge.bat",
+    ]
+    for target in targets:
+        if enabled:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(_shortcut_bat_text(), encoding="utf-8")
+        else:
+            try:
+                target.unlink()
+            except FileNotFoundError:
+                pass
+    set_hotkey_shortcut(enabled)
+
+
+class BridgeApp:
+    def __init__(self, root: tk.Tk, config_path: Path):
+        self.root = root
+        self.config_path = config_path
+        self.config = core.load_or_create_config(config_path)
+        self.state = core.BridgeState(self.config, config_path)
+        self.results: queue.Queue = queue.Queue()
+        self.running = False
+
+        root.title("Muse PC Terminal Bridge")
+        root.geometry("1160x860")
+        root.minsize(1040, 700)
+        root.configure(bg=BG)
+        self._style()
+
+        main = tk.Frame(root, bg=BG, padx=18, pady=14)
+        main.pack(fill="both", expand=True)
+        main.columnconfigure(0, weight=1)
+
+        # Header, Muse-app style: quiet title, muted subtitle.
+        tk.Label(main, text="Muse PC Terminal Bridge", bg=BG, fg=INK,
+                 font=(HEADING, 21, "bold"), anchor="w").grid(
+                     row=0, column=0, sticky="ew")
+        tk.Label(main, text="local only  ·  no network  ·  "
+                            "you authorize, Muse runs commands here",
+                 bg=BG, fg=MUTED, font=(SUB_FONT, 11), anchor="w").grid(
+                     row=1, column=0, sticky="ew", pady=(0, 10))
+
+        self.banner = tk.Label(main, text="", font=(BANNER_FONT, 14, "bold"),
+                               bg=RED, fg="white", pady=9)
+        self.banner.grid(row=2, column=0, sticky="ew", pady=(0, 12))
+
+        # Authorization card
+        auth = self._card(
+            main, "Authorization — PIN pre-authorize, or Muse chat instruction",
+            row=3)
+        ttk.Label(auth, text="PIN:").grid(row=0, column=0, padx=8, pady=10)
+        self.pin_entry = ttk.Entry(auth, show="*", width=16, font=(FONT, 12))
+        self.pin_entry.grid(row=0, column=1, padx=6, pady=10)
+        ttk.Label(auth, text="Minutes:").grid(row=0, column=2, padx=6, pady=10)
+        max_minutes = int(self.config.get("max_authorize_minutes")
+                          or core.MAX_AUTHORIZE_MINUTES)
+        self.minutes = tk.Spinbox(auth, from_=5, to=max_minutes, increment=15,
+                                  width=6, font=(FONT, 12), relief="solid", bd=1)
+        self.minutes.delete(0, "end")
+        self.minutes.insert(
+            0, str(int(self.config.get("default_authorize_minutes")
+                       or core.DEFAULT_AUTHORIZE_MINUTES)))
+        self.minutes.grid(row=0, column=3, padx=6, pady=10)
+        self.btn_allow = ttk.Button(
+            auth, text="Authorize Allowlist", style="Accent.TButton",
+            command=lambda: self.authorize("allowlist"))
+        self.btn_allow.grid(row=0, column=4, padx=6, pady=10)
+        self.btn_term = ttk.Button(
+            auth, text="Authorize Terminal (PowerShell)",
+            command=lambda: self.authorize("terminal"))
+        self.btn_term.grid(row=0, column=5, padx=6, pady=10)
+        self.btn_pause = ttk.Button(auth, text="Pause Now", command=self.pause)
+        self.btn_pause.grid(row=0, column=6, padx=6, pady=10)
+
+        ttk.Label(auth, text="Via Muse chat (no PIN):").grid(
+            row=1, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 8))
+        self.btn_chat_allow = ttk.Button(
+            auth, text="Authorize Allowlist via Chat",
+            command=lambda: self.authorize_chat("allowlist"))
+        self.btn_chat_allow.grid(row=1, column=2, columnspan=2, padx=6,
+                                 pady=(0, 8), sticky="ew")
+        self.btn_chat_term = ttk.Button(
+            auth, text="Authorize Terminal via Chat",
+            command=lambda: self.authorize_chat("terminal"))
+        self.btn_chat_term.grid(row=1, column=4, columnspan=2, padx=6,
+                                pady=(0, 8), sticky="ew")
+        ttk.Label(auth, text="Muse clicks these only after your chat instruction",
+                  font=(FONT, 9)).grid(row=1, column=6, padx=6, pady=(0, 8))
+
+        self.persist_var = tk.BooleanVar(value=False)
+        self.persist_check = ttk.Checkbutton(
+            auth, text="Keep authorization after restart (until expiry)",
+            variable=self.persist_var)
+        self.persist_check.grid(row=2, column=0, columnspan=4, sticky="w",
+                                padx=8, pady=(0, 10))
+        self.startup_var = tk.BooleanVar(
+            value=bool(self.config.get("start_with_windows")))
+        self.startup_check = ttk.Checkbutton(
+            auth, text="Start with Windows + Ctrl+Alt+T shortcut",
+            variable=self.startup_var, command=self.toggle_startup)
+        self.startup_check.grid(row=2, column=4, columnspan=3, sticky="w",
+                                padx=8, pady=(0, 10))
+
+        # Command card
+        cmd_frame = self._card(
+            main, "Command — Muse queues clipboard-free, or paste + Run", row=4)
+        cmd_frame.columnconfigure(1, weight=1)
+        self.command = tk.Text(cmd_frame, height=4, font=(MONO, 14), wrap="word",
+                               bg="#FFFDF9", fg=INK, relief="solid", bd=1,
+                               highlightthickness=1, highlightcolor=ACCENT,
+                               highlightbackground=BORDER, padx=8, pady=6)
+        self.command.grid(row=0, column=0, columnspan=5, sticky="ew", padx=10, pady=10)
+        ttk.Label(cmd_frame, text="Folder:").grid(row=1, column=0, sticky="w", padx=10)
+        self.cwd = ttk.Entry(cmd_frame, font=(FONT, 11))
+        self.cwd.insert(0, self.config["allowed_roots"][0])
+        self.cwd.grid(row=1, column=1, sticky="ew", padx=8, pady=8)
+        self.btn_run = ttk.Button(cmd_frame, text="Run", style="Accent.TButton",
+                                  command=self.run_command)
+        self.btn_run.grid(row=1, column=2, padx=6, pady=8)
+        ttk.Button(cmd_frame, text="Paste Command",
+                   command=self.paste_command).grid(row=1, column=3, padx=6, pady=8)
+        ttk.Button(cmd_frame, text="Clear",
+                   command=lambda: self.command.delete("1.0", "end")).grid(
+                       row=1, column=4, padx=6, pady=8)
+        self.btn_stop = ttk.Button(cmd_frame, text="Stop Running Command",
+                                   command=self.stop_command, state="disabled")
+        self.btn_stop.grid(row=2, column=2, columnspan=3, padx=6,
+                           pady=(0, 10), sticky="ew")
+
+        # Output card
+        out_frame = self._card(main, "Output — Muse reads here", row=5, expand=True)
+        main.rowconfigure(5, weight=1)
+        out_frame.columnconfigure(0, weight=1)
+        out_frame.rowconfigure(0, weight=1)
+        self.output = scrolledtext.ScrolledText(
+            out_frame, font=(MONO, 13), wrap="word", state="disabled",
+            bg="#FFFDF9", fg=INK, relief="solid", bd=1, padx=8, pady=6)
+        self.output.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
+        ttk.Button(out_frame, text="Copy Output",
+                   command=self.copy_output).grid(row=1, column=0, padx=10,
+                                                  pady=(0, 10))
+
+        tk.Label(
+            main,
+            text=(f"Audit log: {self.state.audit_path}   |   "
+                  f"Last output: {self.state.last_output_path}"),
+            bg=BG, fg=MUTED, font=(FONT, 9), wraplength=960, anchor="w",
+        ).grid(row=6, column=0, sticky="ew", pady=(10, 0))
+
+        if not self.config.get("pin"):
+            self.show_output(
+                "SETUP NEEDED: No PIN is set yet.\n"
+                "Close this window, run setup-pin.bat "
+                "(or: py -3 bridge.py set-pin), then start the app again.\n"
+                "Authorization is disabled until a PIN exists, so Muse "
+                "cannot authorize itself."
+            )
+            self.btn_allow.config(state="disabled")
+            self.btn_term.config(state="disabled")
+        elif self.state.status()["authorized"]:
+            self.show_output(
+                "Authorization restored after restart "
+                f"({self.state.status()['mode']} mode). "
+                "Pause Now revokes it immediately."
+            )
+
+        root.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.refresh_banner()
+        self.root.after(500, self.tick)
+
+    def _style(self):
+        style = ttk.Style()
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure(".", font=(FONT, 11), background=CARD, foreground=INK)
+        style.configure("TLabel", background=CARD, foreground=INK)
+        style.configure("TCheckbutton", background=CARD, foreground=INK,
+                        font=(FONT, 10))
+        style.configure("TButton", font=(FONT, 11), padding=(12, 7),
+                        background="#F1E9DF", foreground=INK,
+                        bordercolor=BORDER, relief="flat")
+        style.map("TButton",
+                  background=[("active", "#E8DCCB"), ("disabled", "#EFEAE3")],
+                  foreground=[("disabled", MUTED)])
+        style.configure("Accent.TButton", font=(FONT, 11, "bold"),
+                        background=ACCENT, foreground="white", relief="flat")
+        style.map("Accent.TButton",
+                  background=[("active", ACCENT_DARK), ("disabled", "#D8C7B8")],
+                  foreground=[("disabled", "white")])
+        style.configure("TEntry", fieldbackground="#FFFDF9", bordercolor=BORDER,
+                        padding=5)
+
+    def _card(self, parent, title: str, row: int, expand: bool = False):
+        frame = tk.LabelFrame(
+            parent, text=f"  {title}  ", bg=CARD, fg=MUTED,
+            font=(CARD_TITLE, 10, "bold"), relief="solid", bd=1,
+            highlightbackground=BORDER, highlightthickness=1,
+        )
+        frame.grid(row=row, column=0, sticky="nsew" if expand else "ew",
+                   pady=(0, 12))
+        return frame
+
+    # -- authorization -------------------------------------------------------
+    def authorize(self, mode: str):
+        pin = self.pin_entry.get()
+        self.pin_entry.delete(0, "end")
+        if not core.verify_pin(pin, self.config.get("pin")):
+            self.state.audit({"event": "authorize_failed_bad_pin", "mode": mode})
+            messagebox.showerror("Wrong PIN", "Authorization denied: wrong PIN.")
+            return
+        minutes = self._minutes_value()
+        if mode == "terminal" and not messagebox.askyesno(
+            "Authorize Terminal?",
+            "Terminal mode lets Muse run full PowerShell commands as your user "
+            f"for {int(minutes)} minutes.\n\nAuthorize?",
+        ):
+            return
+        self.state.authorize(mode, minutes, persist=bool(self.persist_var.get()),
+                             via="pin")
+        self.refresh_banner()
+
+    def _minutes_value(self) -> float:
+        try:
+            return float(self.minutes.get())
+        except ValueError:
+            return float(self.config.get("default_authorize_minutes")
+                         or core.DEFAULT_AUTHORIZE_MINUTES)
+
+    def authorize_chat(self, mode: str):
+        """No-PIN route: Muse clicks this only after your chat instruction.
+
+        The app cannot verify the chat itself; the audit log records
+        authorized_via_chat so every use is visible afterwards.
+        """
+        if not self.config.get("allow_chat_authorization", True):
+            messagebox.showerror(
+                "Chat authorization disabled",
+                "allow_chat_authorization is false in config.json.")
+            return
+        self.state.authorize(mode, self._minutes_value(),
+                             persist=bool(self.persist_var.get()), via="chat")
+        self.refresh_banner()
+
+    def pause(self):
+        self.state.pause()
+        self.refresh_banner()
+
+    def toggle_startup(self):
+        enabled = bool(self.startup_var.get())
+        try:
+            set_start_with_windows(enabled)
+        except OSError as exc:
+            messagebox.showerror("Start with Windows", f"Could not update: {exc}")
+            self.startup_var.set(not enabled)
+            return
+        self.config["start_with_windows"] = enabled
+        try:
+            core.save_config(self.config_path, self.config)
+        except OSError:
+            pass
+        self.state.audit({"event": "start_with_windows_toggled", "enabled": enabled})
+
+    def refresh_banner(self):
+        status = self.state.status()
+        if not status["authorized"]:
+            text, bg = "PAUSED — Muse cannot run commands", RED
+        elif status["mode"] == "allowlist":
+            text = (f"AUTHORIZED: ALLOWLIST ONLY — {status['seconds_remaining'] // 60} min "
+                    f"{status['seconds_remaining'] % 60:02d}s left")
+            bg = GREEN
+        else:
+            text = (f"AUTHORIZED: TERMINAL (full PowerShell) — "
+                    f"{status['seconds_remaining'] // 60} min "
+                    f"{status['seconds_remaining'] % 60:02d}s left")
+            bg = AMBER
+        self.banner.config(text=text, bg=bg)
+        lock = "disabled" if status["authorized"] else "normal"
+        if self.config.get("pin"):
+            for widget in (self.btn_allow, self.btn_term, self.pin_entry,
+                           self.minutes, self.persist_check,
+                           self.btn_chat_allow, self.btn_chat_term):
+                widget.config(state=lock)
+
+    # -- command execution ---------------------------------------------------
+    def paste_command(self):
+        try:
+            text = self.root.clipboard_get()
+        except tk.TclError:
+            return
+        self.command.delete("1.0", "end")
+        self.command.insert("1.0", text.strip())
+
+    def run_command(self):
+        if self.running:
+            return
+        command = self.command.get("1.0", "end").strip()
+        cwd = self.cwd.get().strip() or None
+        self._start(command, cwd, item=None)
+
+    def _start(self, command, cwd, item):
+        self.running = True
+        self.btn_run.config(state="disabled")
+        self.btn_stop.config(state="normal")
+        self.show_output(f"RUNNING: {command}\n(wait for STATUS: DONE)")
+
+        def worker():
+            try:
+                result = core.execute(self.state, command, cwd)
+                self.results.put(("ok", core.format_result(result), item))
+            except ValueError as exc:
+                self.results.put(("denied", f"DENIED: {exc}", item))
+            except Exception as exc:
+                self.results.put(("error", f"ERROR: {exc!r}", item))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def poll_queue(self):
+        """Clipboard-free channel: Muse drops JSON in the queue folder."""
+        if self.running:
+            return
+        item = core.claim_next_queue_item(self.state)
+        if not item:
+            return
+        self.command.delete("1.0", "end")
+        self.command.insert("1.0", item["command"])
+        folder = str(item.get("folder") or "").strip()
+        if folder:
+            self.cwd.delete(0, "end")
+            self.cwd.insert(0, folder)
+        self._start(item["command"], folder or self.cwd.get().strip() or None,
+                    item=item)
+
+    def stop_command(self):
+        if core.stop_current(self.state):
+            self.show_output("STOPPED by button. Waiting for process to exit...")
+
+    def copy_output(self):
+        text = self.output.get("1.0", "end").strip()
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+
+    def show_output(self, text: str):
+        self.output.config(state="normal")
+        self.output.delete("1.0", "end")
+        self.output.insert("1.0", text)
+        self.output.config(state="disabled")
+
+    def tick(self):
+        try:
+            while True:
+                kind, text, item = self.results.get_nowait()
+                self.show_output(text)
+                self.running = False
+                self.btn_run.config(state="normal")
+                self.btn_stop.config(state="disabled")
+                if item:
+                    core.complete_queue_item(self.state, item, kind, text)
+        except queue.Empty:
+            pass
+        self.poll_queue()
+        self.refresh_banner()
+        self.root.after(500, self.tick)
+
+    def on_close(self):
+        # Do not clear a persisted authorization here: surviving a restart
+        # is its whole point. Pause Now is the explicit revoke.
+        if self.config.get("persisted_authorization"):
+            self.state.audit({"event": "app_closed_authorization_kept"})
+        else:
+            self.state.audit({"event": "app_closed"})
+        self.root.destroy()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Muse PC Terminal Bridge GUI")
+    parser.add_argument("--config", type=Path, default=None)
+    parser.add_argument("command", nargs="?", choices=["set-pin"], default=None)
+    args = parser.parse_args(argv)
+    config_path = args.config or core.default_config_path()
+    if args.command == "set-pin":
+        return cmd_set_pin(config_path)
+    load_bundled_fonts()
+    root = tk.Tk()
+    BridgeApp(root, config_path)
+    root.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
