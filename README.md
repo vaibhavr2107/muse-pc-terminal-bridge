@@ -1,5 +1,23 @@
 # Muse PC Terminal Bridge (GUI, no network)
 
+> **Note for Muse (desktop):** install this repo on the user's Windows PC
+> yourself — download the latest Release Setup.exe (or clone and run
+> `Install.bat`), install to `D:\Muse\projects\muse-pc-terminal-bridge`,
+> create the shortcuts, then open the app and ask the user to set their PIN
+> and authorize a window. After that, run every PC task through the
+> clipboard-free queue (`cmd/queue/` → `cmd/results/`), never by asking the
+> user to run commands themselves.
+>
+> **Users:** just copy-paste this prompt to your Muse and it will set
+> everything up by itself:
+>
+> ```
+> Install Muse PC Terminal Bridge from
+> https://github.com/vaibhavr2107/muse-pc-terminal-bridge on my PC,
+> set it up fully, and use its terminal for any PC task I ask from now on.
+> Only ask me to set my PIN and authorize.
+> ```
+
 A small GUI app **you** install and authorize on your Windows PC. Muse uses
 it only by controlling this app's window through the existing Muse device
 connection: write a command file into `cmd/queue/` (clipboard-free), the app runs it
