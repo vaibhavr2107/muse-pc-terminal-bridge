@@ -27,17 +27,24 @@ from tkinter import messagebox, scrolledtext, ttk
 
 import bridge_core as core
 
-# Muse-like palette: warm paper background, ink text, terracotta accent.
-BG = "#F7F3EE"
+# Muse desktop palette: warm paper, soft card, terracotta accent,
+# pill buttons and hairline borders.
+BG = "#F7F1E6"
 CARD = "#FFFFFF"
-BORDER = "#E6DDD2"
-INK = "#211A14"
-MUTED = "#7A6F63"
-ACCENT = "#C05F2E"
-ACCENT_DARK = "#9A4A21"
+INPUT_BG = "#FBF7EF"
+BORDER = "#E8E1D5"
+INK = "#26221E"
+MUTED = "#7C7368"
+ACCENT = "#C15F3C"
+ACCENT_DARK = "#A84E2F"
+BTN_BG = "#F0E9DE"
+BTN_HOVER = "#E7DCC9"
 GREEN = "#2E7D4F"
-RED = "#B03A2E"
-AMBER = "#A86A12"
+GREEN_BG = "#E7F0E4"
+RED = "#A63A2B"
+RED_BG = "#F6E2DC"
+AMBER = "#96650F"
+AMBER_BG = "#F3E8CF"
 # Bundled Google Fonts set, bundled in assets/fonts/ and loaded privately on
 # Windows (no system install). Tk falls back gracefully if files are missing.
 FONT = "Instrument Sans"      # body, buttons, labels
@@ -161,6 +168,55 @@ def set_start_with_windows(enabled: bool) -> None:
     set_hotkey_shortcut(enabled)
 
 
+class RoundedButton(tk.Canvas):
+    """Muse-style pill button (Tk has no rounded ttk buttons)."""
+
+    def __init__(self, parent, text, command=None, primary=False,
+                 state="normal", width=None):
+        self._text, self._command = text, command
+        self._primary, self._state = primary, state
+        w = width or max(84, len(text) * 7 + 30)
+        super().__init__(parent, width=w, height=38, bg=CARD,
+                         highlightthickness=0, bd=0, cursor="hand2")
+        self._btn_w = w
+        self.bind("<Configure>", lambda _e: self._draw())
+        self.bind("<Button-1>", self._click)
+        self.bind("<Enter>", lambda _e: self._draw(hover=True))
+        self.bind("<Leave>", lambda _e: self._draw())
+        self._draw()
+
+    def _draw(self, hover=False):
+        self.delete("all")
+        w = max(self.winfo_width(), self._btn_w)
+        if self._state == "disabled":
+            fill, fg = ("#D9A58C" if self._primary else "#EFE9DF"), ("white" if self._primary else MUTED)
+        elif self._primary:
+            fill, fg = (ACCENT_DARK if hover else ACCENT), "white"
+        else:
+            fill, fg = (BTN_HOVER if hover else BTN_BG), INK
+        r = 12
+        self.create_arc(1, 1, 1 + 2 * r, 37, start=90, extent=180,
+                        fill=fill, outline=fill)
+        self.create_arc(w - 1 - 2 * r, 1, w - 1, 37, start=270, extent=180,
+                        fill=fill, outline=fill)
+        self.create_rectangle(1 + r, 1, w - 1 - r, 37, fill=fill, outline=fill)
+        self.create_text(w / 2, 19, text=self._text, fill=fg,
+                         font=(FONT, 10, "bold" if self._primary else "normal"))
+
+    def _click(self, _event):
+        if self._state != "disabled" and self._command:
+            self._command()
+
+    def config(self, **kw):  # ttk-compatible subset used by the app
+        if "state" in kw:
+            self._state = kw.pop("state")
+            kw["cursor"] = "" if self._state == "disabled" else "hand2"
+            super().config(**kw)
+            self._draw()
+        elif kw:
+            super().config(**kw)
+
+
 class BridgeApp:
     def __init__(self, root: tk.Tk, config_path: Path):
         self.root = root
@@ -182,15 +238,16 @@ class BridgeApp:
 
         # Header, Muse-app style: quiet title, muted subtitle.
         tk.Label(main, text="Muse PC Terminal Bridge", bg=BG, fg=INK,
-                 font=(HEADING, 21, "bold"), anchor="w").grid(
+                 font=(HEADING, 18, "bold"), anchor="w").grid(
                      row=0, column=0, sticky="ew")
         tk.Label(main, text="local only  ·  no network  ·  "
                             "you authorize, Muse runs commands here",
-                 bg=BG, fg=MUTED, font=(SUB_FONT, 11), anchor="w").grid(
+                 bg=BG, fg=MUTED, font=(SUB_FONT, 10), anchor="w").grid(
                      row=1, column=0, sticky="ew", pady=(0, 10))
 
-        self.banner = tk.Label(main, text="", font=(BANNER_FONT, 14, "bold"),
-                               bg=RED, fg="white", pady=9)
+        self.banner = tk.Label(main, text="", font=(BANNER_FONT, 12, "bold"),
+                               bg=RED_BG, fg=RED, pady=10,
+                               highlightbackground=BORDER, highlightthickness=1)
         self.banner.grid(row=2, column=0, sticky="ew", pady=(0, 12))
 
         # Authorization card
@@ -198,55 +255,55 @@ class BridgeApp:
             main, "Authorization — PIN pre-authorize, or Muse chat instruction",
             row=3)
         ttk.Label(auth, text="PIN:").grid(row=0, column=0, padx=8, pady=10)
-        self.pin_entry = ttk.Entry(auth, show="*", width=16, font=(FONT, 12))
+        self.pin_entry = tk.Entry(auth, show="*", width=12, font=(FONT, 11), relief="flat", bg=INPUT_BG, fg=INK, highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT)
         self.pin_entry.grid(row=0, column=1, padx=6, pady=10)
         ttk.Label(auth, text="Minutes:").grid(row=0, column=2, padx=6, pady=10)
         max_minutes = int(self.config.get("max_authorize_minutes")
                           or core.MAX_AUTHORIZE_MINUTES)
         self.minutes = tk.Spinbox(auth, from_=5, to=max_minutes, increment=15,
-                                  width=6, font=(FONT, 12), relief="solid", bd=1)
+                                  width=6, font=(FONT, 11), relief="flat", bd=0, bg=INPUT_BG, fg=INK, buttonbackground=BTN_BG, highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT)
         self.minutes.delete(0, "end")
         self.minutes.insert(
             0, str(int(self.config.get("default_authorize_minutes")
                        or core.DEFAULT_AUTHORIZE_MINUTES)))
         self.minutes.grid(row=0, column=3, padx=6, pady=10)
-        self.btn_allow = ttk.Button(
-            auth, text="Authorize Allowlist", style="Accent.TButton",
+        self.btn_allow = RoundedButton(
+            auth, text="Authorize Allowlist", primary=True,
             command=lambda: self.authorize("allowlist"))
         self.btn_allow.grid(row=0, column=4, padx=6, pady=10)
-        self.btn_term = ttk.Button(
+        self.btn_term = RoundedButton(
             auth, text="Authorize Terminal (PowerShell)",
             command=lambda: self.authorize("terminal"))
         self.btn_term.grid(row=0, column=5, padx=6, pady=10)
-        self.btn_pause = ttk.Button(auth, text="Pause Now", command=self.pause)
+        self.btn_pause = RoundedButton(auth, text="Pause Now", command=self.pause)
         self.btn_pause.grid(row=0, column=6, padx=6, pady=10)
 
         ttk.Label(auth, text="Via Muse chat (no PIN):").grid(
             row=1, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 8))
-        self.btn_chat_allow = ttk.Button(
+        self.btn_chat_allow = RoundedButton(
             auth, text="Authorize Allowlist via Chat",
             command=lambda: self.authorize_chat("allowlist"))
         self.btn_chat_allow.grid(row=1, column=2, columnspan=2, padx=6,
-                                 pady=(0, 8), sticky="ew")
-        self.btn_chat_term = ttk.Button(
+                                 pady=(0, 8))
+        self.btn_chat_term = RoundedButton(
             auth, text="Authorize Terminal via Chat",
             command=lambda: self.authorize_chat("terminal"))
         self.btn_chat_term.grid(row=1, column=4, columnspan=2, padx=6,
-                                pady=(0, 8), sticky="ew")
+                                pady=(0, 8))
         ttk.Label(auth, text="Muse clicks these only after your chat instruction",
                   font=(FONT, 9)).grid(row=1, column=6, padx=6, pady=(0, 8))
 
         self.persist_var = tk.BooleanVar(value=False)
-        self.persist_check = ttk.Checkbutton(
+        self.persist_check = tk.Checkbutton(
             auth, text="Keep authorization after restart (until expiry)",
-            variable=self.persist_var)
+            variable=self.persist_var, bg=CARD, fg=INK, activebackground=CARD, selectcolor="white", font=(FONT, 9), relief="flat", bd=0, highlightthickness=0)
         self.persist_check.grid(row=2, column=0, columnspan=4, sticky="w",
                                 padx=8, pady=(0, 10))
         self.startup_var = tk.BooleanVar(
             value=bool(self.config.get("start_with_windows")))
-        self.startup_check = ttk.Checkbutton(
+        self.startup_check = tk.Checkbutton(
             auth, text="Start with Windows + Ctrl+Alt+T shortcut",
-            variable=self.startup_var, command=self.toggle_startup)
+            variable=self.startup_var, command=self.toggle_startup, bg=CARD, fg=INK, activebackground=CARD, selectcolor="white", font=(FONT, 9), relief="flat", bd=0, highlightthickness=0)
         self.startup_check.grid(row=2, column=4, columnspan=3, sticky="w",
                                 padx=8, pady=(0, 10))
 
@@ -254,24 +311,24 @@ class BridgeApp:
         cmd_frame = self._card(
             main, "Command — Muse queues clipboard-free, or paste + Run", row=4)
         cmd_frame.columnconfigure(1, weight=1)
-        self.command = tk.Text(cmd_frame, height=4, font=(MONO, 14), wrap="word",
-                               bg="#FFFDF9", fg=INK, relief="solid", bd=1,
+        self.command = tk.Text(cmd_frame, height=4, font=(MONO, 12), wrap="word",
+                               bg=INPUT_BG, fg=INK, relief="flat", bd=0,
                                highlightthickness=1, highlightcolor=ACCENT,
                                highlightbackground=BORDER, padx=8, pady=6)
         self.command.grid(row=0, column=0, columnspan=5, sticky="ew", padx=10, pady=10)
         ttk.Label(cmd_frame, text="Folder:").grid(row=1, column=0, sticky="w", padx=10)
-        self.cwd = ttk.Entry(cmd_frame, font=(FONT, 11))
+        self.cwd = tk.Entry(cmd_frame, font=(FONT, 10), relief="flat", bg=INPUT_BG, fg=INK, highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT)
         self.cwd.insert(0, self.config["allowed_roots"][0])
         self.cwd.grid(row=1, column=1, sticky="ew", padx=8, pady=8)
-        self.btn_run = ttk.Button(cmd_frame, text="Run", style="Accent.TButton",
-                                  command=self.run_command)
+        self.btn_run = RoundedButton(cmd_frame, text="Run", primary=True,
+                                     command=self.run_command)
         self.btn_run.grid(row=1, column=2, padx=6, pady=8)
-        ttk.Button(cmd_frame, text="Paste Command",
+        RoundedButton(cmd_frame, text="Paste Command",
                    command=self.paste_command).grid(row=1, column=3, padx=6, pady=8)
-        ttk.Button(cmd_frame, text="Clear",
+        RoundedButton(cmd_frame, text="Clear",
                    command=lambda: self.command.delete("1.0", "end")).grid(
                        row=1, column=4, padx=6, pady=8)
-        self.btn_stop = ttk.Button(cmd_frame, text="Stop Running Command",
+        self.btn_stop = RoundedButton(cmd_frame, text="Stop Running Command",
                                    command=self.stop_command, state="disabled")
         self.btn_stop.grid(row=2, column=2, columnspan=3, padx=6,
                            pady=(0, 10), sticky="ew")
@@ -282,10 +339,10 @@ class BridgeApp:
         out_frame.columnconfigure(0, weight=1)
         out_frame.rowconfigure(0, weight=1)
         self.output = scrolledtext.ScrolledText(
-            out_frame, font=(MONO, 13), wrap="word", state="disabled",
-            bg="#FFFDF9", fg=INK, relief="solid", bd=1, padx=8, pady=6)
+            out_frame, font=(MONO, 11), wrap="word", state="disabled",
+            bg=INPUT_BG, fg=INK, relief="flat", bd=0, highlightthickness=1, highlightbackground=BORDER, padx=8, pady=6)
         self.output.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
-        ttk.Button(out_frame, text="Copy Output",
+        RoundedButton(out_frame, text="Copy Output",
                    command=self.copy_output).grid(row=1, column=0, padx=10,
                                                   pady=(0, 10))
 
@@ -323,7 +380,7 @@ class BridgeApp:
             style.theme_use("clam")
         except tk.TclError:
             pass
-        style.configure(".", font=(FONT, 11), background=CARD, foreground=INK)
+        style.configure(".", font=(FONT, 10), background=CARD, foreground=INK)
         style.configure("TLabel", background=CARD, foreground=INK)
         style.configure("TCheckbutton", background=CARD, foreground=INK,
                         font=(FONT, 10))
@@ -338,17 +395,22 @@ class BridgeApp:
         style.map("Accent.TButton",
                   background=[("active", ACCENT_DARK), ("disabled", "#D8C7B8")],
                   foreground=[("disabled", "white")])
-        style.configure("TEntry", fieldbackground="#FFFDF9", bordercolor=BORDER,
+        style.configure("TEntry", fieldbackground=INPUT_BG, bordercolor=BORDER,
                         padding=5)
 
     def _card(self, parent, title: str, row: int, expand: bool = False):
-        frame = tk.LabelFrame(
-            parent, text=f"  {title}  ", bg=CARD, fg=MUTED,
-            font=(CARD_TITLE, 10, "bold"), relief="solid", bd=1,
-            highlightbackground=BORDER, highlightthickness=1,
-        )
-        frame.grid(row=row, column=0, sticky="nsew" if expand else "ew",
+        outer = tk.Frame(parent, bg=CARD, highlightbackground=BORDER,
+                         highlightthickness=1, padx=10, pady=8)
+        outer.grid(row=row, column=0, sticky="nsew" if expand else "ew",
                    pady=(0, 12))
+        outer.columnconfigure(0, weight=1)
+        tk.Label(outer, text=title, bg=CARD, fg=MUTED,
+                 font=(CARD_TITLE, 9, "bold"), anchor="w").grid(
+                     row=0, column=0, sticky="ew", padx=4, pady=(2, 4))
+        frame = tk.Frame(outer, bg=CARD)
+        frame.grid(row=1, column=0, sticky="nsew")
+        if expand:
+            outer.rowconfigure(1, weight=1)
         return frame
 
     # -- authorization -------------------------------------------------------
@@ -414,17 +476,17 @@ class BridgeApp:
     def refresh_banner(self):
         status = self.state.status()
         if not status["authorized"]:
-            text, bg = "PAUSED — Muse cannot run commands", RED
+            text, bg, fg = "PAUSED — Muse cannot run commands", RED_BG, RED
         elif status["mode"] == "allowlist":
             text = (f"AUTHORIZED: ALLOWLIST ONLY — {status['seconds_remaining'] // 60} min "
                     f"{status['seconds_remaining'] % 60:02d}s left")
-            bg = GREEN
+            bg, fg = GREEN_BG, GREEN
         else:
             text = (f"AUTHORIZED: TERMINAL (full PowerShell) — "
                     f"{status['seconds_remaining'] // 60} min "
                     f"{status['seconds_remaining'] % 60:02d}s left")
-            bg = AMBER
-        self.banner.config(text=text, bg=bg)
+            bg, fg = AMBER_BG, AMBER
+        self.banner.config(text=text, bg=bg, fg=fg)
         lock = "disabled" if status["authorized"] else "normal"
         if self.config.get("pin"):
             for widget in (self.btn_allow, self.btn_term, self.pin_entry,

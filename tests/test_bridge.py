@@ -188,5 +188,22 @@ class BridgeTest(unittest.TestCase):
         self.assertIn("exec_done", audit)
 
 
+class UiSmokeTest(unittest.TestCase):
+    def test_app_builds(self):
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+        except Exception:
+            self.skipTest("no display")
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+        import bridge
+        with tempfile.TemporaryDirectory() as td:
+            app = bridge.BridgeApp(root, Path(td) / "config.json")
+            root.update_idletasks()
+            app.btn_run.config(state="disabled")
+            app.btn_run.config(state="normal")
+        root.destroy()
+
+
 if __name__ == "__main__":
     unittest.main()

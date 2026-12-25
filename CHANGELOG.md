@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.0 — 2026-12-25
+- UI refresh to match Muse desktop: warm paper theme, pill buttons
+  with hover, soft status banner, hairline card borders, flat entries.
+
 ## 2.9.1 — 2026-12-25
 - Fix release zip build (docs/ placeholder).
 
