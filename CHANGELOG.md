@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.9.1 — 2026-12-25
+- Fix release zip build (docs/ placeholder).
+
 ## 2.9.0 — 2026-12-25
 - Renamed to **Muse PC Terminal Bridge**; public open-source release
   (MIT), CI + tag-driven GitHub Release builds (zip + Setup.exe).
