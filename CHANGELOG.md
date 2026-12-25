@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.12.1 — 2026-12-25
+- Pure white background, Bricolage Grotesque as the only font, Lucide-style
+  line icons (key/play/list/terminal) on gradient tiles.
+
 ## 2.12.0 — 2026-12-25
 - Theme adapted from elenagonci.com design system: Bricolage Grotesque,
   white/#fafafa ground, black ink, iOS gradient icon tiles per section,

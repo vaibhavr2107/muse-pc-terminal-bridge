@@ -30,9 +30,9 @@ import bridge_core as core
 # Design system adapted from elenagonci.com: white/#fafafa ground, black
 # ink, black/55 muted, iOS-style gradient icon tiles, rounded-2xl soft
 # cards (black 3% fill, black 6% border), Bricolage Grotesque type.
-BG = "#FAFAFA"
+BG = "#FFFFFF"
 CARD = "#FFFFFF"
-INPUT_BG = "#F5F5F5"
+INPUT_BG = "#FFFFFF"
 BORDER = "#ECECEC"
 INK = "#111111"
 MUTED = "#737373"
@@ -56,7 +56,7 @@ HEADING = "Bricolage Grotesque"
 CARD_TITLE = "Bricolage Grotesque"
 BANNER_FONT = "Bricolage Grotesque"
 SUB_FONT = "Bricolage Grotesque"
-MONO = "Anonymous Pro"
+MONO = "Bricolage Grotesque"  # one font only, per owner
 
 
 def load_bundled_fonts() -> None:
@@ -242,9 +242,9 @@ class RoundedButton(tk.Canvas):
 
 
 _CARD_ICONS = {
-    "Authorization": ("⚿", TILE_PURPLE),
-    "Command": ("▶", TILE_GREEN),
-    "Output": ("≡", TILE_PINK),
+    "Authorization": ("key", TILE_PURPLE),
+    "Command": ("play", TILE_GREEN),
+    "Output": ("list", TILE_PINK),
 }
 
 
@@ -270,7 +270,7 @@ class BridgeApp:
         # Header: iOS-style gradient icon tile + extrabold title.
         header = tk.Frame(main, bg=BG)
         header.grid(row=0, column=0, sticky="ew")
-        self._icon_tile(header, ">_", TILE_BLUE).pack(side="left", padx=(0, 10))
+        self._icon_tile(header, "terminal", TILE_BLUE).pack(side="left", padx=(0, 10))
         tk.Label(header, text="Muse PC Terminal Bridge", bg=BG, fg=INK,
                  font=(HEADING, 20, "bold"), anchor="w").pack(side="left")
         tk.Label(main, text="local only  ·  no network  ·  "
@@ -467,9 +467,35 @@ class BridgeApp:
                 r - (r * r - max(0, y0 - (size - r)) ** 2) ** 0.5 if y0 > size - r else 0)
             c.create_rectangle(inset, y0, size - inset, y0 + size / steps + 1,
                                fill=mix(top, bottom, i / steps), outline="")
-        c.create_text(size / 2, size / 2, text=glyph, fill="white",
-                      font=(FONT, max(9, size // 3), "bold"))
+        self._draw_icon(c, glyph, size)
         return c
+
+    @staticmethod
+    def _draw_icon(c, name, size):
+        """Lucide-style white line icons (1.8 stroke, round caps)."""
+        u = size / 24.0
+        w = max(2, round(1.8 * u))
+        def line(*pts):
+            c.create_line(*[v * u for v in pts], fill="white", width=w,
+                          capstyle="round", joinstyle="round")
+        def oval(x0, y0, x1, y1):
+            c.create_oval(x0*u, y0*u, x1*u, y1*u, outline="white", width=w)
+        if name == "terminal":
+            line(4, 17, 10, 11, 4, 5)
+            line(12, 19, 20, 19)
+        elif name == "key":
+            oval(3, 13, 11, 21)
+            line(9.5, 15.5, 20, 5)
+            line(16, 9, 19, 12)
+            line(13, 12, 15.5, 14.5)
+        elif name == "play":
+            line(7, 5, 19, 12, 7, 19, 7, 5)
+        elif name == "list":
+            for y in (6, 12, 18):
+                line(9, y, 20, y)
+                oval(4.2, y-0.8, 5.8, y+0.8)
+        else:
+            line(5, 12, 19, 12)
 
     def _card(self, parent, title: str, row: int, expand: bool = False):
         outer = tk.Frame(parent, bg=CARD, highlightbackground=BORDER,
@@ -479,7 +505,7 @@ class BridgeApp:
         outer.columnconfigure(0, weight=1)
         head = tk.Frame(outer, bg=CARD)
         head.grid(row=0, column=0, sticky="ew", padx=4, pady=(2, 4))
-        glyph, tile = _CARD_ICONS.get(title.split(" —")[0], ("•", TILE_BLUE))
+        glyph, tile = _CARD_ICONS.get(title.split(" —")[0], ("terminal", TILE_BLUE))
         self._icon_tile(head, glyph, tile, size=22).pack(side="left", padx=(0, 7))
         tk.Label(head, text=title, bg=CARD, fg=INK,
                  font=(CARD_TITLE, 10, "bold"), anchor="w").pack(side="left")
