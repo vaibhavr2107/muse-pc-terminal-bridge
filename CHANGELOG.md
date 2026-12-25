@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.12.2 — 2026-12-25
+- Icons rebuilt as anti-aliased PNG gradient tiles (Lucide-style line
+  icons), larger; removed leftover cream/terracotta button colors.
+
 ## 2.12.1 — 2026-12-25
 - Pure white background, Bricolage Grotesque as the only font, Lucide-style
   line icons (key/play/list/terminal) on gradient tiles.

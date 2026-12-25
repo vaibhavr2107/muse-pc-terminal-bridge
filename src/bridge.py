@@ -213,7 +213,7 @@ class RoundedButton(tk.Canvas):
         self.delete("all")
         w = max(self.winfo_width(), self._btn_w)
         if self._state == "disabled":
-            fill, fg = ("#D9A58C" if self._primary else "#EFE9DF"), ("white" if self._primary else MUTED)
+            fill, fg = ("#A8C8F8" if self._primary else "#EFE9DF"), ("white" if self._primary else MUTED)
         elif self._primary:
             fill, fg = (ACCENT_DARK if hover else ACCENT), "white"
         else:
@@ -450,52 +450,17 @@ class BridgeApp:
         style.configure("TEntry", fieldbackground=INPUT_BG, bordercolor=BORDER,
                         padding=5)
 
-    def _icon_tile(self, parent, glyph, tile, size=40):
-        c = tk.Canvas(parent, width=size, height=size, bg=BG if size > 30 else CARD,
-                      highlightthickness=0, bd=0)
-        top, bottom = tile
-        r = size // 4
-        # vertical gradient approximation: stacked bands, rounded corners
-        steps = 24
-        def mix(a, b, t):
-            return "#%02x%02x%02x" % tuple(
-                round(int(a[i:i+2], 16) + (int(b[i:i+2], 16) - int(a[i:i+2], 16)) * t)
-                for i in (1, 3, 5))
-        for i in range(steps):
-            y0 = i * size / steps
-            inset = r - (r * r - max(0, r - y0) ** 2) ** 0.5 if y0 < r else (
-                r - (r * r - max(0, y0 - (size - r)) ** 2) ** 0.5 if y0 > size - r else 0)
-            c.create_rectangle(inset, y0, size - inset, y0 + size / steps + 1,
-                               fill=mix(top, bottom, i / steps), outline="")
-        self._draw_icon(c, glyph, size)
-        return c
-
-    @staticmethod
-    def _draw_icon(c, name, size):
-        """Lucide-style white line icons (1.8 stroke, round caps)."""
-        u = size / 24.0
-        w = max(2, round(1.8 * u))
-        def line(*pts):
-            c.create_line(*[v * u for v in pts], fill="white", width=w,
-                          capstyle="round", joinstyle="round")
-        def oval(x0, y0, x1, y1):
-            c.create_oval(x0*u, y0*u, x1*u, y1*u, outline="white", width=w)
-        if name == "terminal":
-            line(4, 17, 10, 11, 4, 5)
-            line(12, 19, 20, 19)
-        elif name == "key":
-            oval(3, 13, 11, 21)
-            line(9.5, 15.5, 20, 5)
-            line(16, 9, 19, 12)
-            line(13, 12, 15.5, 14.5)
-        elif name == "play":
-            line(7, 5, 19, 12, 7, 19, 7, 5)
-        elif name == "list":
-            for y in (6, 12, 18):
-                line(9, y, 20, y)
-                oval(4.2, y-0.8, 5.8, y+0.8)
-        else:
-            line(5, 12, 19, 12)
+    def _icon_tile(self, parent, glyph, tile, size=44):
+        if not hasattr(self, "_icon_cache"):
+            self._icon_cache = {}
+        key = (glyph, size)
+        if key not in self._icon_cache:
+            path = Path(__file__).resolve().parent.parent / "assets" / "icons" / f"{glyph}.png"
+            img = tk.PhotoImage(file=str(path))
+            factor = max(1, round(img.width() / size))
+            self._icon_cache[key] = img.subsample(factor, factor)
+        return tk.Label(parent, image=self._icon_cache[key],
+                        bg=BG if size > 30 else CARD, bd=0)
 
     def _card(self, parent, title: str, row: int, expand: bool = False):
         outer = tk.Frame(parent, bg=CARD, highlightbackground=BORDER,
@@ -506,7 +471,7 @@ class BridgeApp:
         head = tk.Frame(outer, bg=CARD)
         head.grid(row=0, column=0, sticky="ew", padx=4, pady=(2, 4))
         glyph, tile = _CARD_ICONS.get(title.split(" —")[0], ("terminal", TILE_BLUE))
-        self._icon_tile(head, glyph, tile, size=22).pack(side="left", padx=(0, 7))
+        self._icon_tile(head, glyph, tile, size=28).pack(side="left", padx=(0, 7))
         tk.Label(head, text=title, bg=CARD, fg=INK,
                  font=(CARD_TITLE, 10, "bold"), anchor="w").pack(side="left")
         frame = tk.Frame(outer, bg=CARD)

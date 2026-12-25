@@ -24,7 +24,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "2.12.1"
+VERSION = "2.12.2"
 QUEUE_MAX_AGE_SECONDS = 3600
 # Installed layout (see ARCHITECTURE.md):
 #   D:\Muse\projects\muse-pc-terminal-bridge\
