@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.12.5 — 2026-12-25
+- Final refined build: screenshot in README, all assets (fonts, icon
+  tiles, smooth buttons), single Ctrl+Shift+O hotkey, allowlist editor.
+
 ## 2.12.4 — 2026-12-25
 - Smooth anti-aliased PNG buttons and exact-size icon tiles (Tk canvas
   arcs/subsampling were jagged).
