@@ -192,51 +192,45 @@ def set_start_with_windows(enabled: bool) -> None:
     set_hotkey_shortcut(enabled)
 
 
-class RoundedButton(tk.Canvas):
-    """Muse-style pill button (Tk has no rounded ttk buttons)."""
+class RoundedButton(tk.Label):
+    """Smooth pill button: pre-rendered anti-aliased PNG per label/state
+    (Tk canvas arcs are jagged)."""
 
     def __init__(self, parent, text, command=None, primary=False,
                  state="normal", width=None):
         self._text, self._command = text, command
         self._primary, self._state = primary, state
-        w = width or max(84, len(text) * 7 + 30)
-        super().__init__(parent, width=w, height=38, bg=CARD,
-                         highlightthickness=0, bd=0, cursor="hand2")
-        self._btn_w = w
-        self.bind("<Configure>", lambda _e: self._draw())
+        self._images = {}
+        super().__init__(parent, bg=CARD, bd=0,
+                         cursor="hand2" if state == "normal" else "")
         self.bind("<Button-1>", self._click)
-        self.bind("<Enter>", lambda _e: self._draw(hover=True))
-        self.bind("<Leave>", lambda _e: self._draw())
-        self._draw()
+        self.bind("<Enter>", lambda _e: self._show("hover"))
+        self.bind("<Leave>", lambda _e: self._show())
+        self._show()
 
-    def _draw(self, hover=False):
-        self.delete("all")
-        w = max(self.winfo_width(), self._btn_w)
-        if self._state == "disabled":
-            fill, fg = ("#A8C8F8" if self._primary else "#EFE9DF"), ("white" if self._primary else MUTED)
-        elif self._primary:
-            fill, fg = (ACCENT_DARK if hover else ACCENT), "white"
-        else:
-            fill, fg = (BTN_HOVER if hover else BTN_BG), INK
-        r = 12
-        self.create_arc(1, 1, 1 + 2 * r, 37, start=90, extent=180,
-                        fill=fill, outline=fill)
-        self.create_arc(w - 1 - 2 * r, 1, w - 1, 37, start=270, extent=180,
-                        fill=fill, outline=fill)
-        self.create_rectangle(1 + r, 1, w - 1 - r, 37, fill=fill, outline=fill)
-        self.create_text(w / 2, 19, text=self._text, fill=fg,
-                         font=(FONT, 10, "bold" if self._primary else "normal"))
+    def _image(self, state):
+        if state not in self._images:
+            import re
+            slug = re.sub(r"[^a-z0-9]+", "-", self._text.lower()).strip("-")
+            path = (Path(__file__).resolve().parent.parent / "assets"
+                    / "buttons" / f"{slug}-{state}.png")
+            self._images[state] = tk.PhotoImage(file=str(path))
+        return self._images[state]
+
+    def _show(self, hover=None):
+        state = "disabled" if self._state == "disabled" else (hover or "normal")
+        super().config(image=self._image(state))
 
     def _click(self, _event):
         if self._state != "disabled" and self._command:
             self._command()
 
-    def config(self, **kw):  # ttk-compatible subset used by the app
+    def config(self, **kw):
         if "state" in kw:
             self._state = kw.pop("state")
             kw["cursor"] = "" if self._state == "disabled" else "hand2"
             super().config(**kw)
-            self._draw()
+            self._show()
         elif kw:
             super().config(**kw)
 
@@ -455,10 +449,8 @@ class BridgeApp:
             self._icon_cache = {}
         key = (glyph, size)
         if key not in self._icon_cache:
-            path = Path(__file__).resolve().parent.parent / "assets" / "icons" / f"{glyph}.png"
-            img = tk.PhotoImage(file=str(path))
-            factor = max(1, round(img.width() / size))
-            self._icon_cache[key] = img.subsample(factor, factor)
+            path = Path(__file__).resolve().parent.parent / "assets" / "icons" / f"{glyph}-{size}.png"
+            self._icon_cache[key] = tk.PhotoImage(file=str(path))
         return tk.Label(parent, image=self._icon_cache[key],
                         bg=BG if size > 30 else CARD, bd=0)
 

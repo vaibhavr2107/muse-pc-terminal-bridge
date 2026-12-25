@@ -1,9 +1,9 @@
 ; Muse PC Terminal Bridge — Inno Setup script
 ; Build: ISCC.exe installer\muse-pc-terminal-bridge.iss
-; Output: dist\MusePCTerminalBridge-Setup-2.12.3.exe
+; Output: dist\MusePCTerminalBridge-Setup-2.12.4.exe
 
 #define MyAppName "Muse PC Terminal Bridge"
-#define MyAppVersion "2.12.3"
+#define MyAppVersion "2.12.4"
 #define MyAppPublisher "Muse PC Terminal Bridge contributors"
 
 [Setup]

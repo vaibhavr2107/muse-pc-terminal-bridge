@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.12.4 — 2026-12-25
+- Smooth anti-aliased PNG buttons and exact-size icon tiles (Tk canvas
+  arcs/subsampling were jagged).
+
 ## 2.12.3 — 2026-12-25
 - Back to owner's Google Fonts set (Sora, Space Grotesk, Instrument Sans,
   Outfit, Urbanist, Anonymous Pro); white bg and PNG icon tiles kept.
