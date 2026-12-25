@@ -307,6 +307,25 @@ class BridgeApp:
         self.startup_check.grid(row=2, column=4, columnspan=3, sticky="w",
                                 padx=8, pady=(0, 10))
 
+        # Allowlist editor: edit + save here, applies immediately.
+        auth.columnconfigure(1, weight=1)
+        ttk.Label(auth, text="Allowlist:").grid(
+            row=3, column=0, sticky="w", padx=8, pady=(0, 10))
+        self.allowlist_entry = tk.Entry(
+            auth, font=(MONO, 10), relief="flat", bg=INPUT_BG, fg=INK,
+            highlightthickness=1, highlightbackground=BORDER,
+            highlightcolor=ACCENT)
+        self.allowlist_entry.insert(
+            0, ", ".join(self.config.get("allowed_programs") or []))
+        self.allowlist_entry.grid(row=3, column=1, columnspan=4, sticky="ew",
+                                  padx=6, pady=(0, 10))
+        self.btn_save_allowlist = RoundedButton(
+            auth, text="Save Allowlist", primary=True,
+            command=self.save_allowlist)
+        self.btn_save_allowlist.grid(row=3, column=5, padx=6, pady=(0, 10))
+        ttk.Label(auth, text="comma separated, * = any program",
+                  font=(FONT, 8)).grid(row=3, column=6, padx=6, pady=(0, 10))
+
         # Command card
         cmd_frame = self._card(
             main, "Command — Muse queues clipboard-free, or paste + Run", row=4)
@@ -453,6 +472,26 @@ class BridgeApp:
         self.state.authorize(mode, self._minutes_value(),
                              persist=bool(self.persist_var.get()), via="chat")
         self.refresh_banner()
+
+    def save_allowlist(self):
+        programs = [p.strip() for p in
+                    self.allowlist_entry.get().replace(";", ",").split(",")
+                    if p.strip()]
+        if not programs:
+            messagebox.showerror("Allowlist empty",
+                                 "Add at least one program, e.g. curl.exe, git*")
+            return
+        if "*" in programs and not messagebox.askyesno(
+            "Allow any program?",
+            "'*' lets Muse run any plain program name (powershell, python, "
+            "cmd included) while authorized. Save anyway?"):
+            return
+        self.config["allowed_programs"] = programs
+        core.save_config(self.config_path, self.config)
+        self.state.audit({"event": "allowlist_updated_via_ui",
+                          "allowed_programs": programs})
+        self.show_output("Allowlist saved and active now (no restart needed):\n"
+                         + ", ".join(programs))
 
     def pause(self):
         self.state.pause()

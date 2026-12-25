@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.11.0 — 2026-12-25
+- Allowlist editor in the UI: view/edit/save allowed programs, applies
+  immediately without restart, audit-logged, warns on `*`.
+
 ## 2.10.0 — 2026-12-25
 - UI refresh to match Muse desktop: warm paper theme, pill buttons
   with hover, soft status banner, hairline card borders, flat entries.
