@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.1 — 2026-12-28
+- Version shown in the UI: subtitle under the title and footer line
+  (`v<version> · local only · no network ...`).
+
 ## 2.14.0 — 2026-12-28
 - Background mode (default on): queued commands run with the window
   minimized and never take focus; child console programs

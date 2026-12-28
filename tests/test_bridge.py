@@ -210,6 +210,7 @@ class UiSmokeTest(unittest.TestCase):
                                    start_background=True)
             root.update_idletasks()
             self.assertTrue(app.background_var.get())
+            self.assertIn(f"v{core.VERSION}", app.version_label.cget("text"))
             # Xvfb has no window manager, so record iconify/deiconify
             # calls instead of asserting window state.
             calls = []

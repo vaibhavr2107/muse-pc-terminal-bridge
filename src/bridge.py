@@ -277,10 +277,12 @@ class BridgeApp:
         self._icon_tile(header, "terminal", TILE_BLUE).pack(side="left", padx=(0, 10))
         tk.Label(header, text="Muse PC Terminal Bridge", bg=BG, fg=INK,
                  font=(HEADING, 20, "bold"), anchor="w").pack(side="left")
-        tk.Label(main, text="local only  ·  no network  ·  "
-                            "you authorize, Muse runs commands here",
-                 bg=BG, fg=MUTED, font=(SUB_FONT, 10), anchor="w").grid(
-                     row=1, column=0, sticky="ew", pady=(0, 10))
+        self.version_label = tk.Label(
+            main,
+            text=f"v{core.VERSION}  ·  local only  ·  no network  ·  "
+                 "you authorize, Muse runs commands here",
+            bg=BG, fg=MUTED, font=(SUB_FONT, 10), anchor="w")
+        self.version_label.grid(row=1, column=0, sticky="ew", pady=(0, 10))
 
         self.banner = tk.Label(main, text="", font=(BANNER_FONT, 12, "bold"),
                                bg=RED_BG, fg=RED, pady=10,
@@ -419,7 +421,8 @@ class BridgeApp:
 
         tk.Label(
             main,
-            text=(f"Audit log: {self.state.audit_path}   |   "
+            text=(f"Muse PC Terminal Bridge v{core.VERSION}   |   "
+                  f"Audit log: {self.state.audit_path}   |   "
                   f"Last output: {self.state.last_output_path}"),
             bg=BG, fg=MUTED, font=(FONT, 9), wraplength=960, anchor="w",
         ).grid(row=6, column=0, sticky="ew", pady=(10, 0))
