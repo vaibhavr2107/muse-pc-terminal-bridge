@@ -67,24 +67,36 @@ def make_shortcuts(target: Path, startup: bool) -> None:
                    programs / "Muse Terminal Bridge (Muse).lnk"):
         legacy.unlink(missing_ok=True)
     desktop = _desktop_dir()
-    for lnk, hotkey in [(programs / "Muse PC Terminal Bridge.lnk",
-                         "CTRL+SHIFT+O"),
-                        (desktop / "Muse PC Terminal Bridge.lnk",
-                         "CTRL+SHIFT+O")]:
-        parts.append(
-            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut("
-            f"'{lnk}');$s.TargetPath='{runner}';"
-            f"$s.Arguments='\"{bridge}\"';$s.WorkingDirectory='{target}';"
-            f"$s.Hotkey='{hotkey}';$s.Save();")
-    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive",
-                    "-Command", "".join(parts)], check=True, timeout=30)
-    bat = f'@echo off\r\nstart "" "{runner}" "{bridge}"\r\n'
-    (programs / "Muse PC Terminal Bridge.bat").write_text(bat, encoding="utf-8")
+    # Direct pythonw shortcuts: no .bat, so no console flash. Normal
+    # shortcuts show the window; Startup launches in background mode.
+    links = [(programs / "Muse PC Terminal Bridge.lnk",
+              "CTRL+SHIFT+O", ""),
+             (desktop / "Muse PC Terminal Bridge.lnk",
+              "CTRL+SHIFT+O", "")]
     if startup:
         folder = programs / "Startup"
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "Muse PC Terminal Bridge.bat").write_text(
-            bat, encoding="utf-8")
+        links.append((folder / "Muse PC Terminal Bridge.lnk",
+                      "", " --background"))
+    for lnk, hotkey, extra in links:
+        parts.append(
+            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut("
+            f"'{lnk}');$s.TargetPath='{runner}';"
+            f"$s.Arguments='\"{bridge}\"{extra}';"
+            f"$s.WorkingDirectory='{target}';"
+            f"$s.Hotkey='{hotkey}';$s.Save();")
+    startupinfo = subprocess.STARTUPINFO()
+    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startupinfo.wShowWindow = subprocess.SW_HIDE
+    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive",
+                    "-Command", "".join(parts)], check=True, timeout=30,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW",
+                                         0x08000000),
+                   startupinfo=startupinfo)
+    # Legacy .bat launchers flash a console window; remove them.
+    for legacy_bat in (programs / "Muse PC Terminal Bridge.bat",
+                       programs / "Startup" / "Muse PC Terminal Bridge.bat"):
+        legacy_bat.unlink(missing_ok=True)
 
 
 def main() -> int:

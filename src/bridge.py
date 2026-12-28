@@ -2,8 +2,10 @@
 """Muse PC Terminal Bridge — GUI app for your Windows PC.
 
 You install and authorize this app yourself. It has NO network code.
-Muse uses it only by controlling this window: paste/type a command, click
-Run, read the Output box. Authorization requires your PIN, typed by
+Muse sends commands clipboard-free through the local queue folder; the
+window runs in the background (minimized, no focus steal, child console
+programs get no terminal window) and Ctrl+Shift+O shows it again.
+Authorization requires your PIN, typed by
 him, so Muse cannot authorize itself. The app starts PAUSED every launch,
 unless you ticked "keep authorization after restart" while authorizing
 and that window has not expired yet.
@@ -109,7 +111,7 @@ def _desktop_dir() -> Path:
             pass
     return Path.home() / "Desktop"
 
-def set_hotkey_shortcut(enabled: bool) -> None:
+def set_hotkey_shortcut(enabled: bool, startup: bool = False) -> None:
     """Create/remove Start Menu shortcuts with hotkeys.
 
     One hotkey: Ctrl+Shift+O, on Start Menu + Desktop shortcuts
@@ -123,10 +125,16 @@ def set_hotkey_shortcut(enabled: bool) -> None:
     appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
     programs = appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs"
     desktop = _desktop_dir()
+    # Normal shortcuts show/focus the window; the Startup shortcut
+    # launches straight into background mode (minimized, no focus).
     shortcuts = [
-        (programs / "Muse PC Terminal Bridge.lnk", "CTRL+SHIFT+O"),
-        (desktop / "Muse PC Terminal Bridge.lnk", "CTRL+SHIFT+O"),
+        (programs / "Muse PC Terminal Bridge.lnk", "CTRL+SHIFT+O", ""),
+        (desktop / "Muse PC Terminal Bridge.lnk", "CTRL+SHIFT+O", ""),
     ]
+    if startup:
+        shortcuts.append(
+            (programs / "Startup" / "Muse PC Terminal Bridge.lnk",
+             "", " --background"))
     # Remove legacy duplicate-hotkey shortcuts that break registration.
     for legacy in (programs / "Muse PC Terminal Bridge (Muse).lnk",
                    programs / "Muse Terminal Bridge.lnk",
@@ -135,12 +143,25 @@ def set_hotkey_shortcut(enabled: bool) -> None:
             legacy.unlink()
         except FileNotFoundError:
             pass
+    # Legacy .bat launchers flash a console window; remove them.
+    for legacy_bat in (programs / "Muse PC Terminal Bridge.bat",
+                       programs / "Startup" / "Muse PC Terminal Bridge.bat"):
+        try:
+            legacy_bat.unlink()
+        except FileNotFoundError:
+            pass
     if not enabled:
-        for lnk, _hotkey in shortcuts:
+        for lnk, _hotkey, _extra in shortcuts:
             try:
                 lnk.unlink()
             except FileNotFoundError:
                 pass
+        startup_lnk = (programs / "Startup"
+                       / "Muse PC Terminal Bridge.lnk")
+        try:
+            startup_lnk.unlink()
+        except FileNotFoundError:
+            pass
         return
     import base64
     import subprocess
@@ -149,12 +170,13 @@ def set_hotkey_shortcut(enabled: bool) -> None:
     runner = str(pyw if pyw.exists() else exe)
     bridge = Path(__file__).resolve()
     parts = []
-    for lnk, hotkey in shortcuts:
+    for lnk, hotkey, extra in shortcuts:
+        lnk.parent.mkdir(parents=True, exist_ok=True)
         parts.append(
             "$s=(New-Object -ComObject WScript.Shell).CreateShortcut("
             f"'{lnk}');"
             f"$s.TargetPath='{runner}';"
-            f"$s.Arguments='\"{bridge}\"';"
+            f"$s.Arguments='\"{bridge}\"{extra}';"
             f"$s.WorkingDirectory='{bridge.parent}';"
             f"$s.Hotkey='{hotkey}';"
             f"$s.Description='Muse PC Terminal Bridge ({hotkey})';"
@@ -166,30 +188,15 @@ def set_hotkey_shortcut(enabled: bool) -> None:
         ["powershell.exe", "-NoProfile", "-NonInteractive",
          "-EncodedCommand", encoded],
         check=True, timeout=30, capture_output=True, text=True,
+        **core.hidden_subprocess_kwargs(),
     )
 
 
 def set_start_with_windows(enabled: bool) -> None:
-    """Create/remove Start Menu + Startup launchers and Ctrl+Shift+O shortcut."""
-    if os.name != "nt":
-        return
-    appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
-    targets = [
-        appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs"
-        / "Muse PC Terminal Bridge.bat",
-        appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs"
-        / "Startup" / "Muse PC Terminal Bridge.bat",
-    ]
-    for target in targets:
-        if enabled:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(_shortcut_bat_text(), encoding="utf-8")
-        else:
-            try:
-                target.unlink()
-            except FileNotFoundError:
-                pass
-    set_hotkey_shortcut(enabled)
+    """Start Menu/Desktop Ctrl+Shift+O shortcuts (show window) plus a
+    Startup shortcut that launches minimized in background mode.
+    Direct pythonw .lnk targets: no .bat, so no console flash."""
+    set_hotkey_shortcut(enabled, startup=enabled)
 
 
 class RoundedButton(tk.Label):
@@ -243,13 +250,16 @@ _CARD_ICONS = {
 
 
 class BridgeApp:
-    def __init__(self, root: tk.Tk, config_path: Path):
+    def __init__(self, root: tk.Tk, config_path: Path,
+                 start_background: bool = False):
         self.root = root
         self.config_path = config_path
         self.config = core.load_or_create_config(config_path)
         self.state = core.BridgeState(self.config, config_path)
         self.results: queue.Queue = queue.Queue()
         self.running = False
+        self.start_background = start_background
+        self.focus_signal = config_path.parent / "focus.signal"
 
         root.title("Muse PC Terminal Bridge")
         root.geometry("1160x860")
@@ -353,6 +363,21 @@ class BridgeApp:
         ttk.Label(auth, text="comma separated, * = any program",
                   font=(FONT, 8)).grid(row=3, column=6, padx=6, pady=(0, 10))
 
+        # Background mode: queued commands never show/focus this window,
+        # child console programs get no terminal window, close minimizes
+        # instead of quitting. Ctrl+Shift+O brings the window back.
+        self.background_var = tk.BooleanVar(
+            value=bool(self.config.get("run_in_background", True)))
+        self.background_check = tk.Checkbutton(
+            auth,
+            text="Run in background (no focus steal; close hides window, "
+                 "Ctrl+Shift+O shows it; uncheck + close to quit)",
+            variable=self.background_var, command=self.toggle_background,
+            bg=CARD, fg=INK, activebackground=CARD, selectcolor="white",
+            font=(FONT, 9), relief="flat", bd=0, highlightthickness=0)
+        self.background_check.grid(row=4, column=0, columnspan=7,
+                                   sticky="w", padx=8, pady=(0, 10))
+
         # Command card
         cmd_frame = self._card(
             main, "Command — Muse queues clipboard-free, or paste + Run", row=4)
@@ -419,6 +444,19 @@ class BridgeApp:
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.refresh_banner()
         self.root.after(500, self.tick)
+        # Start minimized when launched for background use, or when a
+        # persisted authorization is already active in background mode:
+        # Muse can queue commands without the window ever taking focus.
+        # A paused normal launch still shows, so you can authorize.
+        if self.start_background or (
+                self.background_var.get()
+                and self.state.status()["authorized"]):
+            # Iconify now and again once mapped: iconifying a still-
+            # withdrawn window is lost when mainloop maps it on Windows.
+            self.root.iconify()
+            self.root.after(150, self.root.iconify)
+        else:
+            self.root.deiconify()
 
     def _style(self):
         style = ttk.Style()
@@ -472,6 +510,51 @@ class BridgeApp:
             outer.rowconfigure(1, weight=1)
         return frame
 
+    # -- background / focus --------------------------------------------------
+    def show_window(self):
+        """Explicit show (Ctrl+Shift+O relaunch): restore + focus."""
+        self.root.deiconify()
+        self.root.lift()
+        self.root.attributes("-topmost", True)
+        self.root.after(300, lambda: self.root.attributes("-topmost", False))
+        self.root.focus_force()
+
+    def hide_to_background(self, reason: str = "app_hidden_background"):
+        """Minimize to taskbar; queue keeps running, focus stays yours."""
+        self.state.audit({"event": reason})
+        self.root.iconify()
+
+    def toggle_background(self):
+        enabled = bool(self.background_var.get())
+        self.config["run_in_background"] = enabled
+        try:
+            core.save_config(self.config_path, self.config)
+        except OSError:
+            pass
+        self.state.audit({"event": "run_in_background_toggled",
+                          "enabled": enabled})
+        if enabled:
+            self.root.after(400, lambda: self.hide_to_background(
+                "app_hidden_background_toggle"))
+
+    def poll_signal(self):
+        """Second launch signals: show / background / quit, via file."""
+        try:
+            if not self.focus_signal.exists():
+                return
+            action = self.focus_signal.read_text(
+                encoding="utf-8").strip().lower()
+            self.focus_signal.unlink()
+        except OSError:
+            return
+        if action == "background":
+            self.hide_to_background("app_hidden_background_signal")
+        elif action == "quit":
+            self.state.audit({"event": "app_quit_signal"})
+            self.root.destroy()
+        else:  # "show" / legacy "focus"
+            self.show_window()
+
     # -- authorization -------------------------------------------------------
     def authorize(self, mode: str):
         pin = self.pin_entry.get()
@@ -490,6 +573,9 @@ class BridgeApp:
         self.state.authorize(mode, minutes, persist=bool(self.persist_var.get()),
                              via="pin")
         self.refresh_banner()
+        if self.background_var.get():
+            self.root.after(800, lambda: self.hide_to_background(
+                "app_hidden_after_authorize"))
 
     def _minutes_value(self) -> float:
         try:
@@ -512,6 +598,9 @@ class BridgeApp:
         self.state.authorize(mode, self._minutes_value(),
                              persist=bool(self.persist_var.get()), via="chat")
         self.refresh_banner()
+        if self.background_var.get():
+            self.root.after(800, lambda: self.hide_to_background(
+                "app_hidden_after_authorize"))
 
     def save_allowlist(self):
         programs = [p.strip() for p in
@@ -649,11 +738,17 @@ class BridgeApp:
                     core.complete_queue_item(self.state, item, kind, text)
         except queue.Empty:
             pass
+        self.poll_signal()
         self.poll_queue()
         self.refresh_banner()
         self.root.after(500, self.tick)
 
     def on_close(self):
+        if self.background_var.get():
+            # Background mode: X minimizes, app + queue keep running.
+            # Uncheck "Run in background" first to actually quit.
+            self.hide_to_background("app_hidden_background_close")
+            return
         # Do not clear a persisted authorization here: surviving a restart
         # is its whole point. Pause Now is the explicit revoke.
         if self.config.get("persisted_authorization"):
@@ -666,13 +761,18 @@ class BridgeApp:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Muse PC Terminal Bridge GUI")
     parser.add_argument("--config", type=Path, default=None)
+    parser.add_argument("--background", action="store_true",
+                        help="start minimized; if already running, hide it")
+    parser.add_argument("--quit", action="store_true",
+                        help="ask the running instance to quit")
     parser.add_argument("command", nargs="?", choices=["set-pin"], default=None)
     args = parser.parse_args(argv)
     config_path = args.config or core.default_config_path()
     if args.command == "set-pin":
         return cmd_set_pin(config_path)
-    # Single instance: a second launch (e.g. Ctrl+Shift+O again) focuses
-    # the running window instead of opening another session.
+    # Single instance: a second launch signals the running window
+    # instead of opening another session. Ctrl+Shift+O (normal launch)
+    # shows/focuses it; --background hides it; --quit closes it.
     lock_path = config_path.parent / "instance.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock_file = open(lock_path, "a+")
@@ -684,11 +784,17 @@ def main(argv: list[str] | None = None) -> int:
             import fcntl
             fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
-        (config_path.parent / "focus.signal").write_text("focus", encoding="utf-8")
+        action = ("quit" if args.quit else
+                  "background" if args.background else "show")
+        (config_path.parent / "focus.signal").write_text(
+            action, encoding="utf-8")
+        return 0
+    if args.quit:
         return 0
     load_bundled_fonts()
     root = tk.Tk()
-    BridgeApp(root, config_path)
+    root.withdraw()  # no focus flash while building; app decides show/hide
+    BridgeApp(root, config_path, start_background=args.background)
     root.mainloop()
     return 0
 

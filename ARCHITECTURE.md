@@ -20,7 +20,7 @@ muse-pc-terminal-bridge/
     bridge_core.py     auth state, allowlist, execution, queue, audit
   assets/fonts/        bundled Google Fonts (loaded privately, no install)
   scripts/
-    run-bridge.bat     launch GUI
+    run-bridge.bat/.vbs launch GUI (vbs = hidden, no console flash)
     setup-pin.bat      one-time PIN setup (owner only)
   tests/test_bridge.py core tests, headless
   docs/                extra notes
@@ -47,7 +47,12 @@ flat layout when the project folder is not named
 2. Muse writes `cmd/queue/<id>.json`
    `{"id","command","folder","created_epoch"}` via device file write.
 3. GUI polls every 500 ms, claims one file by rename **only while
-   authorized**, shows it in the window, runs `bridge_core.execute()`.
+   authorized**, records it in the window (which stays minimized in
+   background mode and never takes focus), runs `bridge_core.execute()`.
+   Children are spawned with CREATE_NO_WINDOW + SW_HIDE on Windows, so
+   console programs never flash a temporary terminal window. A second
+   launch signals the running instance via `data/focus.signal`:
+   normal/Ctrl+Shift+O = show, `--background` = hide, `--quit` = exit.
 4. Result -> `cmd/results/<id>.json`, `logs/last-output.txt`,
    `logs/audit.log`. Muse reads the result file to verify.
 5. Pause Now / expiry = hard stop; queued files sit unclaimed. Queue items

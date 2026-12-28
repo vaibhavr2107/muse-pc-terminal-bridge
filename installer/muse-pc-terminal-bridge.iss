@@ -1,9 +1,9 @@
 ; Muse PC Terminal Bridge — Inno Setup script
 ; Build: ISCC.exe installer\muse-pc-terminal-bridge.iss
-; Output: dist\MusePCTerminalBridge-Setup-2.13.0.exe
+; Output: dist\MusePCTerminalBridge-Setup-2.14.0.exe
 
 #define MyAppName "Muse PC Terminal Bridge"
-#define MyAppVersion "2.13.0"
+#define MyAppVersion "2.14.0"
 #define MyAppPublisher "Muse PC Terminal Bridge contributors"
 
 [Setup]
@@ -45,13 +45,13 @@ Source: "..\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs 
 Source: "..\installer\*"; DestDir: "{app}\installer"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\Muse PC Terminal Bridge"; Filename: "{app}\scripts\run-bridge.bat"; WorkingDir: "{app}"; HotKey: "ctrl+shift+o"
-Name: "{userdesktop}\Muse PC Terminal Bridge"; Filename: "{app}\scripts\run-bridge.bat"; WorkingDir: "{app}"; HotKey: "ctrl+shift+o"
-Name: "{userstartup}\Muse PC Terminal Bridge"; Filename: "{app}\scripts\run-bridge.bat"; WorkingDir: "{app}"; Tasks: startup
+Name: "{userprograms}\Muse PC Terminal Bridge"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\scripts\run-bridge.vbs"""; WorkingDir: "{app}"; HotKey: "ctrl+shift+o"
+Name: "{userdesktop}\Muse PC Terminal Bridge"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\scripts\run-bridge.vbs"""; WorkingDir: "{app}"; HotKey: "ctrl+shift+o"
+Name: "{userstartup}\Muse PC Terminal Bridge"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\scripts\run-bridge.vbs"" --background"; WorkingDir: "{app}"; Tasks: startup
 
 [Run]
 Filename: "{app}\scripts\setup-pin.bat"; Description: "Set up your PIN (first install only)"; Flags: postinstall skipifsilent unchecked
-Filename: "{app}\scripts\run-bridge.bat"; Description: "Launch Muse PC Terminal Bridge"; Flags: postinstall skipifsilent nowait
+Filename: "{sys}\wscript.exe"; Parameters: """{app}\scripts\run-bridge.vbs"""; Description: "Launch Muse PC Terminal Bridge"; Flags: postinstall skipifsilent nowait
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\src\__pycache__"

@@ -180,6 +180,14 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(saved["status"], "ok")
         self.assertFalse(list(state.queue_dir.glob("*.json")))
 
+    def test_background_mode_defaults_and_hidden_children(self):
+        self.assertTrue(core.make_default_config()["run_in_background"])
+        # Windows: child console programs get CREATE_NO_WINDOW so no
+        # temporary terminal window flashes or steals focus.
+        win = core.hidden_subprocess_kwargs(os_name="nt")
+        self.assertEqual(win["creationflags"], 0x08000000)
+        self.assertEqual(core.hidden_subprocess_kwargs(os_name="posix"), {})
+
     def test_audit_log_written(self):
         self.state.authorize("allowlist", 5)
         core.execute(self.state, "whoami", str(self.root))
@@ -198,8 +206,25 @@ class UiSmokeTest(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
         import bridge
         with tempfile.TemporaryDirectory() as td:
-            app = bridge.BridgeApp(root, Path(td) / "config.json")
+            app = bridge.BridgeApp(root, Path(td) / "config.json",
+                                   start_background=True)
             root.update_idletasks()
+            self.assertTrue(app.background_var.get())
+            # Xvfb has no window manager, so record iconify/deiconify
+            # calls instead of asserting window state.
+            calls = []
+            root.iconify = lambda: calls.append("iconify")
+            root.deiconify = lambda: calls.append("deiconify")
+            # Relaunch signal shows the window again (Ctrl+Shift+O).
+            (Path(td) / "focus.signal").write_text("show", encoding="utf-8")
+            app.poll_signal()
+            self.assertIn("deiconify", calls)
+            # Background signal hides it without quitting.
+            calls.clear()
+            (Path(td) / "focus.signal").write_text(
+                "background", encoding="utf-8")
+            app.poll_signal()
+            self.assertEqual(calls, ["iconify"])
             app.btn_run.config(state="disabled")
             app.btn_run.config(state="normal")
         root.destroy()

@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.14.0 — 2026-12-28
+- Background mode (default on): queued commands run with the window
+  minimized and never take focus; child console programs
+  (powershell/cmd/python/curl/git) are created with CREATE_NO_WINDOW +
+  hidden startup info, so no temporary terminal window flashes.
+  Authorizing auto-minimizes after a moment; close (X) hides to the
+  taskbar instead of quitting (uncheck "Run in background" + close to
+  quit). Ctrl+Shift+O shows/focuses the window again; `--background`
+  launch hides/starts minimized, `--quit` closes the running instance.
+  Start-with-Windows now launches minimized via a direct pythonw
+  shortcut (no .bat console flash); installer shortcuts use a hidden
+  wscript launcher for the same reason.
+
 ## 2.13.0 — 2026-12-25
 - Single instance: pressing Ctrl+Shift+O again focuses the running
   window instead of opening multiple sessions.

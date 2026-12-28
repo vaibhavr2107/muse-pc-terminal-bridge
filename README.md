@@ -55,9 +55,18 @@ icon tiles, soft rounded cards.
 - While authorized, the banner shows the mode and countdown, and the
   authorization controls lock so the window cannot be extended from the
   controlled window. **Pause Now** always works, for you and for Muse.
-- Closing the window stops command execution. Optional
-  **Start with Windows** checkbox adds Start Menu + Startup launchers so
-  the app reopens after login (paused, unless kept authorized above).
+- **Background mode (default on):** the window stays minimized in the
+  taskbar and queued commands run without ever taking focus; child
+  console programs (PowerShell/cmd/python/curl/git) get **no terminal
+  window at all**, so nothing flashes over what you are doing.
+  Authorizing auto-minimizes after a moment. Closing (X) hides the
+  window instead of quitting — press **Ctrl+Shift+O** to show it again,
+  or uncheck **Run in background** and close to quit for real.
+  `bridge.py --background` starts/hides minimized, `--quit` closes the
+  running instance.
+- Optional **Start with Windows** checkbox adds Start Menu + Startup
+  shortcuts (direct pythonw, no console flash) so the app reopens
+  minimized after login (paused, unless kept authorized above).
   Nothing runs as a service.
 
 ## Two modes
@@ -149,7 +158,7 @@ the installed project folder's `data/`, `cmd/` and `logs/`.
 - `src/bridge.py` — GUI + PIN setup
 - `src/bridge_core.py` — authorization, allowlist, execution, queue, audit (no network)
 - `tests/test_bridge.py` — core tests: `py -3 -m unittest discover -s tests -v`
-- `scripts/setup-pin.bat`, `scripts/run-bridge.bat` — double-click helpers
+- `scripts/setup-pin.bat`, `scripts/run-bridge.bat`, `scripts/run-bridge.vbs` — launch helpers (vbs = no console flash)
 - `ARCHITECTURE.md` — layout, command flow, maintenance rules
 - `CHANGELOG.md` — version history
 

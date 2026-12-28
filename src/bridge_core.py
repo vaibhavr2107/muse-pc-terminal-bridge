@@ -24,7 +24,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "2.13.0"
+VERSION = "2.14.0"
 QUEUE_MAX_AGE_SECONDS = 3600
 # Installed layout (see ARCHITECTURE.md):
 #   D:\Muse\projects\muse-pc-terminal-bridge\
@@ -116,6 +116,10 @@ def make_default_config() -> dict:
         # Both routes stay available: PIN pre-authorization, and chat
         # authorization Muse clicks only after you instruct it.
         "allow_chat_authorization": True,
+        # Background mode: window minimizes/hides instead of taking focus,
+        # queued commands run without showing the window, and child
+        # console programs are created with no console window at all.
+        "run_in_background": True,
     }
 
 
@@ -343,6 +347,26 @@ def scrubbed_env() -> dict:
             if not any(m in k.upper() for m in markers)}
 
 
+def hidden_subprocess_kwargs(os_name: str | None = None) -> dict:
+    """Windows flags so a child never flashes a console / steals focus.
+
+    CREATE_NO_WINDOW stops console programs (powershell, cmd, python.exe,
+    curl, git...) from allocating a temporary terminal window, and
+    STARTUPINFO/SW_HIDE keeps a GUI child's first window hidden too.
+    Output still arrives through the pipes. No-op off Windows.
+    """
+    if (os_name or os.name) != "nt":
+        return {}
+    kwargs = {"creationflags": getattr(
+        subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+    if hasattr(subprocess, "STARTUPINFO"):  # Windows only
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startupinfo.wShowWindow = subprocess.SW_HIDE
+        kwargs["startupinfo"] = startupinfo
+    return kwargs
+
+
 def kill_tree(proc: subprocess.Popen) -> None:
     if proc.poll() is not None:
         return
@@ -350,7 +374,7 @@ def kill_tree(proc: subprocess.Popen) -> None:
         if os.name == "nt":
             subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           timeout=10)
+                           timeout=10, **hidden_subprocess_kwargs())
         else:
             os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
     except Exception:
@@ -363,9 +387,12 @@ def kill_tree(proc: subprocess.Popen) -> None:
 def run_capped(state: BridgeState, argv: list[str], cwd: Path,
                timeout: float, max_output: int) -> dict:
     started = time.monotonic()
-    kwargs: dict = dict(cwd=str(cwd), env=scrubbed_env(),
+    env = scrubbed_env()
+    env["MUSE_BRIDGE_BACKGROUND"] = "1"
+    kwargs: dict = dict(cwd=str(cwd), env=env,
                         stdin=subprocess.DEVNULL,
-                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                        **hidden_subprocess_kwargs())
     if os.name != "nt":
         kwargs["start_new_session"] = True
     proc = subprocess.Popen(argv, shell=False, **kwargs)
